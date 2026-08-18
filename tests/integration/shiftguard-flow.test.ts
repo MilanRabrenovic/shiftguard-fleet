@@ -59,4 +59,54 @@ describe("ShiftGuard recorded fleet", () => {
       expect(runtimeText).not.toContain("expectedOutcome");
     }
   });
+
+  it.each([
+    ["FLOW_RESTRICTION", "Coolant-flow restriction"],
+    ["PUMP_LEAKAGE", "Internal pump leakage"],
+    ["VALVE_LAG", "Delayed coolant-valve response"]
+  ] as const)("derives a defensible %s investigation from telemetry", async (scenario, expectedCause) => {
+    const repository = new InMemoryScenarioRepository();
+    const orchestrator = new ShiftGuardOrchestrator(repository, 0);
+    const run = await repository.create({scenario, driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST"});
+    await orchestrator.start(run.id);
+    const completed = await waitForCompletion(repository, run.id);
+    expect(completed.incident?.hypotheses[0]?.cause).toBe(expectedCause);
+    expect(completed.incident?.actions).toHaveLength(2);
+    expect(completed.memories[0]?.cause).toContain(expectedCause);
+    expect(JSON.stringify({audit: completed.audit, executions: completed.executions})).not.toContain(scenario);
+  });
+
+  it("combines judge-selected disturbances without receiving an expected answer", async () => {
+    const repository = new InMemoryScenarioRepository();
+    const orchestrator = new ShiftGuardOrchestrator(repository, 0);
+    const run = await repository.create({scenario: "CUSTOM_COMPOSITE", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST", custom: {coolingLossPercent: 35, flowRestrictionPercent: 30, pumpLeakagePercent: 10, valveLagMs: 180, loadIncreasePercent: 12, temperatureSensorBiasC: 0, processOnsetStep: 2, sensorOnsetStep: 4}});
+    await orchestrator.start(run.id);
+    const completed = await waitForCompletion(repository, run.id);
+    expect(completed.incident?.stage).toBe("RESOLVED");
+    expect(completed.telemetry.some((item) => (item.coolantFlow ?? 10.16) < 9)).toBe(true);
+    expect(completed.incident?.verifications.map((item) => item.result)).toEqual(["FAILED", "RECOVERED"]);
+    expect(JSON.stringify({audit: completed.audit, executions: completed.executions})).not.toContain("CUSTOM_COMPOSITE");
+  });
+
+  it("completes a benign custom run without manufacturing an incident", async () => {
+    const repository = new InMemoryScenarioRepository();
+    const orchestrator = new ShiftGuardOrchestrator(repository, 0);
+    const run = await repository.create({scenario: "CUSTOM_COMPOSITE", driftStrength: "MILD", firstResponse: "RESISTANT", speed: "FAST", custom: {coolingLossPercent: 0, flowRestrictionPercent: 0, pumpLeakagePercent: 0, valveLagMs: 0, loadIncreasePercent: 5, temperatureSensorBiasC: 0, processOnsetStep: 3, sensorOnsetStep: 4}});
+    await orchestrator.start(run.id);
+    const completed = await waitForCompletion(repository, run.id);
+    expect(completed.status).toBe("COMPLETED");
+    expect(completed.incident).toBeNull();
+    expect(completed.workOrders).toHaveLength(0);
+  });
+
+  it("abstains when a custom composition introduces contradictory temperature evidence", async () => {
+    const repository = new InMemoryScenarioRepository();
+    const orchestrator = new ShiftGuardOrchestrator(repository, 0);
+    const run = await repository.create({scenario: "CUSTOM_COMPOSITE", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST", custom: {coolingLossPercent: 15, flowRestrictionPercent: 0, pumpLeakagePercent: 0, valveLagMs: 0, loadIncreasePercent: 0, temperatureSensorBiasC: 18, processOnsetStep: 1, sensorOnsetStep: 2}});
+    await orchestrator.start(run.id);
+    const completed = await waitForCompletion(repository, run.id);
+    expect(completed.incident?.actions).toHaveLength(0);
+    expect(completed.workOrders[0]?.kind).toBe("Sensor calibration");
+    expect(completed.incident?.hypotheses[0]?.support).toBe("CONFLICTED");
+  });
 });

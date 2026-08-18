@@ -49,3 +49,7 @@ Show `fixtures/shiftguard/security/poisoned-maintenance-note.txt` blocked by the
 Show unmistakable live Runtime, Registry, Memory Bank, Gateway/Identity, Observability trace and Cloud Run evidence.
 
 Nothing essential may occur after 4:00.
+
+## Judge exploration after the recorded pitch
+
+Invite judges to open **Incident Lab → Custom composite**, change raw disturbance magnitudes or onset times, and run an unfamiliar combination. Point out that the selected scenario name never becomes an agent fact: telemetry drives detection and the reported hypothesis. A mild combination may correctly produce no incident; a temperature-only conflict must abstain from production mutation.

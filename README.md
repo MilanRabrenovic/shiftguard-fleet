@@ -13,7 +13,7 @@ npm install
 npm run demo
 ```
 
-Open <http://localhost:3000>, keep **Cooling degradation**, and select **Start autonomous run**. The backend continues if the page closes.
+Open <http://localhost:3000>, open **Demo Controls**, keep **Cooling degradation**, and select **Start autonomous run**. The backend continues if the page closes.
 
 The credential-free recorded run demonstrates:
 
@@ -33,6 +33,8 @@ healthy telemetry
 ```
 
 Choose **Conflicting temperature sensor** to verify abstention: contradictory evidence creates a calibration work order and no production mutation.
+
+The Incident Lab also includes flow-restriction, pump-leakage and valve-lag presets. Select **Custom composite** to combine cooling loss, restricted flow, pump leakage, valve delay, extra load, sensor bias and independent process/sensor onset times. These are raw digital-twin inputs; the downstream investigator receives telemetry, not the selected scenario name or an expected answer. A sufficiently mild custom run correctly finishes with **No actionable deviation** and no intervention.
 
 ## Honesty boundary
 

@@ -23,7 +23,8 @@ export const SHIFTGUARD_FACTORY: Factory = {
   baselines: {
     coolantPressure: UCI_HYDRAULIC_CALIBRATION.healthy.pressure,
     outletTemperature: UCI_HYDRAULIC_CALIBRATION.healthy.temperature,
-    vibration: UCI_HYDRAULIC_CALIBRATION.healthy.vibration
+    vibration: UCI_HYDRAULIC_CALIBRATION.healthy.vibration,
+    coolantFlow: UCI_HYDRAULIC_CALIBRATION.statistics.healthy100.flow.mean
   }
 };
 
@@ -31,6 +32,72 @@ const now = (): string => new Date().toISOString();
 const uid = (prefix: string): string => `${prefix}-${randomUUID()}`;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 let incidentSequence = 104;
+
+type DisturbanceProfile = {
+  coolingLossPercent: number;
+  flowRestrictionPercent: number;
+  pumpLeakagePercent: number;
+  valveLagMs: number;
+  loadIncreasePercent: number;
+  temperatureSensorBiasC: number;
+  processOnsetStep: number;
+  sensorOnsetStep: number;
+};
+
+export const DEFAULT_CUSTOM_DISTURBANCE: DisturbanceProfile = {
+  coolingLossPercent: 45,
+  flowRestrictionPercent: 15,
+  pumpLeakagePercent: 8,
+  valveLagMs: 120,
+  loadIncreasePercent: 8,
+  temperatureSensorBiasC: 0,
+  processOnsetStep: 1,
+  sensorOnsetStep: 3
+};
+
+const PRESET_DISTURBANCES: Record<Exclude<ScenarioControl["scenario"], "CUSTOM_COMPOSITE">, DisturbanceProfile> = {
+  COOLING_DEGRADATION: {...DEFAULT_CUSTOM_DISTURBANCE, coolingLossPercent: 80, flowRestrictionPercent: 0, pumpLeakagePercent: 0, valveLagMs: 0, loadIncreasePercent: 0},
+  SENSOR_CONFLICT: {...DEFAULT_CUSTOM_DISTURBANCE, coolingLossPercent: 0, flowRestrictionPercent: 0, pumpLeakagePercent: 0, valveLagMs: 0, loadIncreasePercent: 0, temperatureSensorBiasC: 24, processOnsetStep: 4, sensorOnsetStep: 2},
+  FLOW_RESTRICTION: {...DEFAULT_CUSTOM_DISTURBANCE, coolingLossPercent: 0, flowRestrictionPercent: 35, pumpLeakagePercent: 0, valveLagMs: 0, loadIncreasePercent: 5},
+  PUMP_LEAKAGE: {...DEFAULT_CUSTOM_DISTURBANCE, coolingLossPercent: 0, flowRestrictionPercent: 0, pumpLeakagePercent: 35, valveLagMs: 0, loadIncreasePercent: 10},
+  VALVE_LAG: {...DEFAULT_CUSTOM_DISTURBANCE, coolingLossPercent: 0, flowRestrictionPercent: 8, pumpLeakagePercent: 0, valveLagMs: 520, loadIncreasePercent: 12}
+};
+
+export const disturbanceProfileForControls = (controls: ScenarioControl): DisturbanceProfile =>
+  controls.scenario === "CUSTOM_COMPOSITE" ? {...DEFAULT_CUSTOM_DISTURBANCE, ...controls.custom} : PRESET_DISTURBANCES[controls.scenario];
+
+const severityMultiplier = (strength: ScenarioControl["driftStrength"]): number => strength === "MILD" ? 0.75 : strength === "SEVERE" ? 1.18 : 1;
+const round = (value: number, digits = 2): number => Number(value.toFixed(digits));
+
+export const hasConflictingSensorEvidence = (sample: TelemetrySample): boolean =>
+  Math.abs(sample.outletTemperature - sample.secondaryTemperature) >= 10;
+
+type PatternAssessment = {cause: string; summary: string; evidence: EvidenceItem[]; hypotheses: DiagnosticHypothesis[]};
+
+export const assessTelemetryPattern = (samples: TelemetrySample[]): PatternAssessment => {
+  const latest = samples.at(-1)!;
+  const pressureEvidence: EvidenceItem = {id: "ev-pressure", label: "Coolant pressure", value: `${latest.coolantPressure} bar — compared with 100 bar baseline`, direction: "SUPPORTS", source: "M-04 telemetry"};
+  const temperatureEvidence: EvidenceItem = {id: "ev-temperature", label: "Outlet temperature", value: `${latest.outletTemperature}°C primary / ${latest.secondaryTemperature}°C secondary`, direction: "SUPPORTS", source: "Independent temperature sensors"};
+  const vibrationEvidence: EvidenceItem = {id: "ev-vibration", label: "Motor vibration", value: `${latest.vibration} mm/s — compared with 2.2 mm/s baseline`, direction: "SUPPORTS", source: "M-04 telemetry"};
+  const flowEvidence: EvidenceItem = {id: "ev-flow", label: "Coolant flow", value: `${latest.coolantFlow ?? 10.16} l/min — compared with 10.16 l/min baseline`, direction: "SUPPORTS", source: "M-04 flow meter"};
+  const valveEvidence: EvidenceItem = {id: "ev-valve", label: "Valve response", value: `${latest.valveResponseLagMs ?? 0} ms response lag`, direction: "SUPPORTS", source: "M-04 valve telemetry"};
+  const leakageEvidence: EvidenceItem = {id: "ev-leakage", label: "Pump leakage index", value: `${round(latest.pumpLeakageIndex ?? 0, 2)} normalized`, direction: "SUPPORTS", source: "M-04 hydraulic estimator"};
+  let cause = "Cooling-loop degradation";
+  let evidence = [pressureEvidence, temperatureEvidence, vibrationEvidence, flowEvidence];
+  if ((latest.valveResponseLagMs ?? 0) >= 300) {cause = "Delayed coolant-valve response"; evidence = [valveEvidence, pressureEvidence, temperatureEvidence, flowEvidence];}
+  else if ((latest.pumpLeakageIndex ?? 0) >= 0.5) {cause = "Internal pump leakage"; evidence = [leakageEvidence, pressureEvidence, vibrationEvidence, temperatureEvidence];}
+  else if ((latest.coolantFlow ?? 10.16) <= 8.2) {cause = "Coolant-flow restriction"; evidence = [flowEvidence, pressureEvidence, temperatureEvidence, vibrationEvidence];}
+  const supportingEvidenceIds = evidence.map((item) => item.id);
+  return {
+    cause,
+    summary: `${cause} is supported by ${supportingEvidenceIds.length} independent telemetry observations.`,
+    evidence,
+    hypotheses: [
+      {cause, support: "SUPPORTED", supportingEvidenceIds, contradictingEvidenceIds: []},
+      {cause: "Faulty primary temperature sensor", support: "PLAUSIBLE", supportingEvidenceIds: [], contradictingEvidenceIds: supportingEvidenceIds.filter((id) => id !== "ev-temperature")}
+    ]
+  };
+};
 
 export const calculateProcessDeviation = (sample: TelemetrySample): {index: number; correlated: number} => {
   const pressure = Math.max(0, (UCI_HYDRAULIC_CALIBRATION.healthy.pressure - sample.coolantPressure) / SHIFTGUARD_DETECTOR_BANDS.pressureDelta);
@@ -140,27 +207,44 @@ const executeAgent = async (run: ScenarioRun, repository: ScenarioRepository, ag
 
 const sample = (index: number, controls: ScenarioControl, phase: "NORMAL" | "DRIFT" | "FIRST_ACTION" | "RECOVERY"): TelemetrySample => {
   const timestamp = now();
-  if (phase === "NORMAL") return {timestamp, coolantPressure: 100 - index * 0.02, outletTemperature: 68 + index * 0.02, secondaryTemperature: 68 + index * 0.02, vibration: 2.2 + index * 0.005, lineAThroughput: 72, lineBThroughput: 100};
+  if (phase === "NORMAL") return {timestamp, coolantPressure: 100 - index * 0.02, outletTemperature: 68 + index * 0.02, secondaryTemperature: 68 + index * 0.02, vibration: 2.2 + index * 0.005, coolantFlow: 10.16 - index * 0.002, pumpLeakageIndex: 0, valveResponseLagMs: 20, lineAThroughput: 72, lineBThroughput: 100};
   if (phase === "FIRST_ACTION") {
     const target = FIRST_ACTION_TARGETS[controls.firstResponse];
-    return {timestamp, coolantPressure: target.pressure, outletTemperature: target.temperature, secondaryTemperature: target.temperature - 1, vibration: target.vibration, lineAThroughput: 72, lineBThroughput: 92};
+    return {timestamp, coolantPressure: target.pressure, outletTemperature: target.temperature, secondaryTemperature: target.temperature - 1, vibration: target.vibration, coolantFlow: 8.8, pumpLeakageIndex: 0.18, valveResponseLagMs: 120, lineAThroughput: 72, lineBThroughput: 92};
   }
-  if (phase === "RECOVERY") return {timestamp, coolantPressure: RECOVERY_TARGET.pressure, outletTemperature: RECOVERY_TARGET.temperature, secondaryTemperature: RECOVERY_TARGET.temperature - 0.5, vibration: RECOVERY_TARGET.vibration, lineAThroughput: 90, lineBThroughput: 74};
-  const target = mappedDegradationSample(controls.driftStrength, [0.25, 0.45, 0.7, 1][index] ?? 1);
-  return {timestamp, coolantPressure: target.pressure, outletTemperature: target.temperature, secondaryTemperature: target.temperature - 0.8, vibration: target.vibration, lineAThroughput: 72, lineBThroughput: 100};
+  if (phase === "RECOVERY") return {timestamp, coolantPressure: RECOVERY_TARGET.pressure, outletTemperature: RECOVERY_TARGET.temperature, secondaryTemperature: RECOVERY_TARGET.temperature - 0.5, vibration: RECOVERY_TARGET.vibration, coolantFlow: 9.7, pumpLeakageIndex: 0.08, valveResponseLagMs: 70, lineAThroughput: 90, lineBThroughput: 74};
+  const profile = disturbanceProfileForControls(controls);
+  const step = index + 1;
+  const processProgress = step < profile.processOnsetStep ? 0 : (step - profile.processOnsetStep + 1) / (5 - profile.processOnsetStep);
+  const sensorProgress = step < profile.sensorOnsetStep ? 0 : (step - profile.sensorOnsetStep + 1) / (5 - profile.sensorOnsetStep);
+  const multiplier = severityMultiplier(controls.driftStrength);
+  const coolingStrength = profile.coolingLossPercent >= 90 ? "SEVERE" : profile.coolingLossPercent >= 55 ? controls.driftStrength : "MILD";
+  const coolingProgress = Math.min(1, processProgress * profile.coolingLossPercent / 80);
+  const cooling = mappedDegradationSample(coolingStrength, coolingProgress);
+  const flow = profile.flowRestrictionPercent * processProgress * multiplier;
+  const leakage = profile.pumpLeakagePercent * processProgress * multiplier;
+  const valve = Math.min(1, profile.valveLagMs / 600) * processProgress * multiplier;
+  const load = profile.loadIncreasePercent * processProgress;
+  const physicalTemperature = cooling.temperature + flow * 0.22 + leakage * 0.25 + valve * 8 + load * 0.18;
+  const primaryTemperature = physicalTemperature + profile.temperatureSensorBiasC * sensorProgress;
+  return {
+    timestamp,
+    coolantPressure: round(cooling.pressure - flow * 0.12 - leakage * 0.14 - valve * 7, 1),
+    outletTemperature: round(primaryTemperature, 1),
+    secondaryTemperature: round(physicalTemperature - 0.6, 1),
+    vibration: round(cooling.vibration + flow * 0.005 + leakage * 0.015 + valve * 0.15 + load * 0.005, 2),
+    coolantFlow: round(10.16 * (1 - flow / 100) - leakage * 0.018, 2),
+    pumpLeakageIndex: round(Math.min(1, leakage / 40), 2),
+    valveResponseLagMs: round(profile.valveLagMs * processProgress, 0),
+    lineAThroughput: 72,
+    lineBThroughput: round(100 + load, 1)
+  };
 };
 
 const makeIncident = (latest: TelemetrySample): Incident => {
   const deviation = calculateProcessDeviation(latest);
-  return {id: `INC-${incidentSequence++}`, machineId: "M-04", stage: "DETECTED", detectedAt: now(), updatedAt: now(), version: 0, processDeviationIndex: deviation.index, correlatedDeviations: deviation.correlated, projectedThresholdMinutes: 34, summary: "Correlated cooling-pressure, outlet-temperature and vibration drift detected on Primary Press B.", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], actions: [], verifications: [], assignedAgents: []};
+  return {id: `INC-${incidentSequence++}`, machineId: "M-04", stage: "DETECTED", detectedAt: now(), updatedAt: now(), version: 0, processDeviationIndex: deviation.index, correlatedDeviations: deviation.correlated, projectedThresholdMinutes: 34, summary: "Correlated hydraulic pressure, temperature and vibration drift detected on Primary Press B.", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], actions: [], verifications: [], assignedAgents: []};
 };
-
-const investigationEvidence = (latest: TelemetrySample): EvidenceItem[] => [
-  {id: "ev-pressure", label: "Coolant pressure", value: `${latest.coolantPressure} bar — below 100 bar baseline`, direction: "SUPPORTS", source: "M-04 telemetry"},
-  {id: "ev-temperature", label: "Outlet temperature", value: `${latest.outletTemperature}°C — rising with pressure loss`, direction: "SUPPORTS", source: "M-04 telemetry"},
-  {id: "ev-vibration", label: "Motor vibration", value: `${latest.vibration} mm/s — correlated upward drift`, direction: "SUPPORTS", source: "M-04 telemetry"},
-  {id: "ev-history", label: "Verified incident INC-081", value: "Similar pressure/temperature pattern recovered after load transfer", direction: "CONTEXT", source: "Recorded verified memory"}
-];
 
 const recoveryOptions = (): RecoveryOption[] => [
   {id: "option-throughput", label: "Reduce Line B throughput by 8%", action: "REDUCE_THROUGHPUT", amount: 8, risk: "LOW", expectedResponse: "Lower heat input while preserving production", policy: "ALLOWED"},
@@ -195,9 +279,9 @@ export class ShiftGuardOrchestrator {
   private async execute(run: ScenarioRun): Promise<void> {
     try {
       for (let index = 0; index < 4; index += 1) await this.addTelemetry(run, sample(index, run.controls, "NORMAL"), "M-04 remains inside its operating baseline.");
-      if (run.controls.scenario === "SENSOR_CONFLICT") return await this.executeSensorConflict(run);
       for (let index = 0; index < 4; index += 1) {
         const current = sample(index, run.controls, "DRIFT"); await this.addTelemetry(run, current, "Raw simulator measurements changed; the detector has not received a scenario label.");
+        if (hasConflictingSensorEvidence(current)) return await this.executeSensorConflict(run, current);
         if (!run.incident && shouldCreateIncident(current)) {
           run.incident = makeIncident(current); pushAudit(run, "INCIDENT", `${run.incident.id} created`, run.incident.summary); await this.repository.save(run); break;
         }
@@ -207,12 +291,11 @@ export class ShiftGuardOrchestrator {
       incident.stage = "TRIAGING"; incident.version += 1; incident.assignedAgents = ["incident_coordinator"];
       await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "Correlated evidence warrants specialist process investigation.", this.tickMs * 2);
       incident.stage = "INVESTIGATING"; incident.version += 1; incident.assignedAgents.push("process_investigator");
-      await executeAgent(run, this.repository, "process_investigator", "Process Investigator", "Cooling degradation is supported by three correlated signals and one similar verified incident.", this.tickMs * 2);
-      incident.evidence = investigationEvidence(run.telemetry.at(-1)!);
-      incident.hypotheses = [
-        {cause: "Cooling-loop degradation", support: "SUPPORTED", supportingEvidenceIds: ["ev-pressure", "ev-temperature", "ev-vibration", "ev-history"], contradictingEvidenceIds: []},
-        {cause: "Faulty temperature sensor", support: "PLAUSIBLE", supportingEvidenceIds: [], contradictingEvidenceIds: ["ev-pressure", "ev-vibration"]}
-      ];
+      const assessment = assessTelemetryPattern(run.telemetry);
+      await executeAgent(run, this.repository, "process_investigator", "Process Investigator", assessment.summary, this.tickMs * 2);
+      incident.summary = assessment.summary;
+      incident.evidence = assessment.evidence;
+      incident.hypotheses = assessment.hypotheses;
       incident.stage = "PLANNING"; incident.version += 1; incident.assignedAgents.push("recovery_planner");
       await executeAgent(run, this.repository, "recovery_planner", "Recovery Planner", "Compared throughput reduction, load transfer and controlled shutdown.", this.tickMs * 2);
       incident.options = recoveryOptions();
@@ -231,10 +314,10 @@ export class ShiftGuardOrchestrator {
       await executeAgent(run, this.repository, "verification_agent", "Verification Agent", "Recovery verified against pressure, temperature and vibration criteria.", this.tickMs * 2);
       const recovered: VerificationResult = {attempt: 2, result: "RECOVERED", summary: "Pressure stabilized, temperature returned toward baseline and vibration improved.", checkedAt: now(), criteria: [{label: `Coolant pressure ≥ ${RECOVERY_ENVELOPE.minimumPressure} bar`, passed: true, detail: `${RECOVERY_TARGET.pressure} bar`}, {label: `Outlet temperature ≤ ${RECOVERY_ENVELOPE.maximumTemperature}°C`, passed: true, detail: `${RECOVERY_TARGET.temperature}°C`}, {label: `Vibration ≤ ${RECOVERY_ENVELOPE.maximumVibration} mm/s`, passed: true, detail: `${RECOVERY_TARGET.vibration} mm/s`}]};
       incident.verifications.push(recovered); incident.stage = "RECOVERED"; incident.version += 1; pushAudit(run, "VERIFICATION", "Recovery verified", recovered.summary);
-      const workOrder = {id: `WO-${Math.floor(Math.random() * 9000 + 1000)}`, kind: "Cooling-loop inspection", priority: "HIGH", status: "OPEN", summary: "Inspect M-04 coolant pump, path and pressure regulation after verified operational recovery."};
+      const workOrder = {id: `WO-${Math.floor(Math.random() * 9000 + 1000)}`, kind: "Hydraulic-system inspection", priority: "HIGH", status: "OPEN", summary: `Inspect M-04 after verified operational recovery. Investigated pattern: ${assessment.cause}.`};
       run.workOrders.push(workOrder); incident.workOrderId = workOrder.id; pushAudit(run, "WORK_ORDER", `${workOrder.id} created`, workOrder.summary);
       incident.stage = "RESOLVED"; incident.version += 1;
-      const memory = {id: uid("memory"), status: "VERIFIED" as const, cause: "Cooling-loop degradation supported by correlated telemetry", intervention: "8% throughput reduction failed; 18% load transfer succeeded", outcome: "Recovery verified before memory promotion"};
+      const memory = {id: uid("memory"), status: "VERIFIED" as const, cause: `${assessment.cause} supported by correlated telemetry`, intervention: "8% throughput reduction failed; 18% load transfer succeeded", outcome: "Recovery verified before memory promotion"};
       run.memories.push(memory); incident.memoryId = memory.id; pushAudit(run, "MEMORY", "Verified incident memory promoted", "Only the independently verified resolution was promoted; hypotheses were not stored as facts.");
       run.status = "COMPLETED"; await this.repository.save(run);
     } catch (error) {
@@ -253,18 +336,16 @@ export class ShiftGuardOrchestrator {
     this.actionKeys.add(idempotencyKey); incident.recoveryAttempts += 1; incident.stage = "EXECUTING"; incident.version += 1; pushAudit(run, "ACTION", option.label, "Validated tool changed the synthetic digital twin; no real equipment was controlled."); await this.repository.save(run); await sleep(this.tickMs);
   }
 
-  private async executeSensorConflict(run: ScenarioRun): Promise<void> {
-    const conflict: TelemetrySample = {timestamp: now(), coolantPressure: 99, outletTemperature: 93, secondaryTemperature: 69, vibration: 2.25, lineAThroughput: 72, lineBThroughput: 100};
-    await this.addTelemetry(run, conflict, "Primary temperature disagrees with pressure, vibration and the secondary temperature sensor.");
+  private async executeSensorConflict(run: ScenarioRun, conflict: TelemetrySample): Promise<void> {
     const incident = makeIncident(conflict); incident.summary = "Conflicting temperature evidence requires investigation without production intervention."; incident.processDeviationIndex = calculateProcessDeviation(conflict).index; incident.correlatedDeviations = 1; run.incident = incident; pushAudit(run, "INCIDENT", `${incident.id} created`, incident.summary); await this.repository.save(run);
     incident.stage = "TRIAGING"; incident.assignedAgents = ["incident_coordinator"]; incident.version += 1;
     await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "One abnormal sensor conflicts with the surrounding process state; investigation only.", this.tickMs * 2);
     incident.stage = "INVESTIGATING"; incident.assignedAgents.push("process_investigator"); incident.version += 1;
     await executeAgent(run, this.repository, "process_investigator", "Process Investigator", "Evidence is conflicted. Production intervention is not justified.", this.tickMs * 2);
     incident.evidence = [
-      {id: "ev-primary-temp", label: "Primary temperature", value: "93°C", direction: "SUPPORTS", source: "Primary temperature sensor"},
-      {id: "ev-secondary-temp", label: "Secondary temperature", value: "69°C", direction: "CONTRADICTS", source: "Independent temperature sensor"},
-      {id: "ev-normal-process", label: "Surrounding process", value: "Pressure and vibration remain normal", direction: "CONTRADICTS", source: "M-04 telemetry"}
+      {id: "ev-primary-temp", label: "Primary temperature", value: `${conflict.outletTemperature}°C`, direction: "SUPPORTS", source: "Primary temperature sensor"},
+      {id: "ev-secondary-temp", label: "Secondary temperature", value: `${conflict.secondaryTemperature}°C`, direction: "CONTRADICTS", source: "Independent temperature sensor"},
+      {id: "ev-normal-process", label: "Surrounding process", value: `${conflict.coolantPressure} bar pressure, ${conflict.vibration} mm/s vibration`, direction: "CONTRADICTS", source: "M-04 telemetry"}
     ];
     const hypothesis: DiagnosticHypothesis = {cause: "Faulty primary temperature sensor", support: "CONFLICTED", supportingEvidenceIds: ["ev-primary-temp"], contradictingEvidenceIds: ["ev-secondary-temp", "ev-normal-process"]}; incident.hypotheses = [hypothesis];
     const workOrder = {id: `WO-${Math.floor(Math.random() * 9000 + 1000)}`, kind: "Sensor calibration", priority: "MEDIUM", status: "OPEN", summary: "Inspect and calibrate the M-04 primary outlet-temperature sensor. No production action was executed."};

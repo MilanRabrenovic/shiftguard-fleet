@@ -1,6 +1,7 @@
 # ShiftGuard Fleet — Limitations
 
 - The factory is a small synthetic digital twin, not a mechanical-engineering or failure-probability model. Its cooling signature is ratio-calibrated against measured UCI hydraulic test-rig cycles, but this does not make the simulated plant or interventions experimentally validated.
+- Judge freedom is intentionally bounded to known synthetic physics. The Incident Lab composes six disturbance dimensions and timing, but it is not an arbitrary factory builder or a real process simulator.
 - Automatic actions mutate only simulator state.
 - Process Deviation Index is a deterministic visualization of normalized deviations, not accident probability.
 - Recorded agents demonstrate workflow and boundaries, not live Gemini quality.

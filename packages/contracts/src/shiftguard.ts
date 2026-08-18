@@ -13,17 +13,33 @@ export const telemetrySchema = z.object({
   outletTemperature: z.number(),
   secondaryTemperature: z.number(),
   vibration: z.number(),
+  coolantFlow: z.number().optional(),
+  pumpLeakageIndex: z.number().min(0).max(1).optional(),
+  valveResponseLagMs: z.number().nonnegative().optional(),
   lineAThroughput: z.number(),
   lineBThroughput: z.number()
 });
 export type TelemetrySample = z.infer<typeof telemetrySchema>;
 
+export const customDisturbanceSchema = z.object({
+  coolingLossPercent: z.number().min(0).max(97),
+  flowRestrictionPercent: z.number().min(0).max(40),
+  pumpLeakagePercent: z.number().min(0).max(40),
+  valveLagMs: z.number().min(0).max(600),
+  loadIncreasePercent: z.number().min(0).max(25),
+  temperatureSensorBiasC: z.number().min(0).max(25),
+  processOnsetStep: z.number().int().min(1).max(4),
+  sensorOnsetStep: z.number().int().min(1).max(4)
+}).strict();
+export type CustomDisturbance = z.infer<typeof customDisturbanceSchema>;
+
 export const scenarioControlSchema = z.object({
-  scenario: z.enum(["COOLING_DEGRADATION", "SENSOR_CONFLICT"]),
+  scenario: z.enum(["COOLING_DEGRADATION", "SENSOR_CONFLICT", "FLOW_RESTRICTION", "PUMP_LEAKAGE", "VALVE_LAG", "CUSTOM_COMPOSITE"]),
   driftStrength: z.enum(["MILD", "NOMINAL", "SEVERE"]).default("NOMINAL"),
   firstResponse: z.enum(["RESPONSIVE", "RESISTANT"]).default("RESISTANT"),
-  speed: z.enum(["NORMAL", "FAST"]).default("FAST")
-}).strict();
+  speed: z.enum(["NORMAL", "FAST"]).default("FAST"),
+  custom: customDisturbanceSchema.optional()
+}).strict().refine((value) => value.scenario !== "CUSTOM_COMPOSITE" || value.custom !== undefined, {message: "Custom disturbance controls are required for a custom composite scenario.", path: ["custom"]});
 export type ScenarioControl = z.infer<typeof scenarioControlSchema>;
 
 export const evidenceSchema = z.object({
@@ -147,6 +163,6 @@ export const factorySchema = z.object({
     throughput: z.number(),
     machines: z.array(z.object({id: z.string(), name: z.string(), type: z.string(), status: z.string()}))
   })),
-  baselines: z.object({coolantPressure: z.number(), outletTemperature: z.number(), vibration: z.number()})
+  baselines: z.object({coolantPressure: z.number(), outletTemperature: z.number(), vibration: z.number(), coolantFlow: z.number().optional()})
 });
 export type Factory = z.infer<typeof factorySchema>;

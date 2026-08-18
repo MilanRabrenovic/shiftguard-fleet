@@ -65,6 +65,16 @@ curl -sS "http://localhost:3000/api/v1/scenario-runs/${RUN_ID}"
 curl -sS http://localhost:3000/api/v1/public/status
 ```
 
+Custom composite example (raw controls only):
+
+```bash
+curl -sS -X POST http://localhost:3000/api/v1/scenario-runs \
+  -H 'content-type: application/json' \
+  -d '{"scenario":"CUSTOM_COMPOSITE","driftStrength":"NOMINAL","firstResponse":"RESISTANT","speed":"FAST","custom":{"coolingLossPercent":25,"flowRestrictionPercent":32,"pumpLeakagePercent":0,"valveLagMs":0,"loadIncreasePercent":8,"temperatureSensorBiasC":0,"processOnsetStep":1,"sensorOnsetStep":2}}'
+```
+
+Valid custom ranges are enforced by the shared contract: cooling loss `0–97%`, flow restriction `0–40%`, pump leakage `0–40%`, valve lag `0–600 ms`, load increase `0–25%`, sensor bias `0–25 °C`, and onset steps `1–4`.
+
 ## Python ADK source
 
 The live fleet resides in `apps/agent-runtime`. It is deliberately disconnected from recorded mode.

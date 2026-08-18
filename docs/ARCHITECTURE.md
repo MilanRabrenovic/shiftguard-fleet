@@ -35,7 +35,9 @@ Live mode must use the Python ADK fleet and managed services without a recorded 
 
 ## Command-center projection
 
-The React command center is a read model over persisted scenario state and SSE updates; it never advances the workflow itself. Demo Controls only select raw simulator conditions and timing before a run starts. Factory health, M-04 status, telemetry charts, agent progress, policy results, verification history, work orders and trusted memory are all derived from the returned run state. Closing the drawer or browser therefore cannot change the incident outcome.
+The React command center is a read model over persisted scenario state and SSE updates; it never advances the workflow itself. The Incident Lab only selects raw simulator disturbances and timing before a run starts. Factory health, M-04 status, telemetry charts, agent progress, policy results, verification history, work orders and trusted memory are all derived from the returned run state. Closing the drawer or browser therefore cannot change the incident outcome.
+
+Preset controls cover cooling degradation, sensor conflict, flow restriction, pump leakage and valve lag. The custom composer combines bounded cooling loss, flow restriction, pump leakage, valve delay, load increase and temperature-sensor bias with separate process and sensor onset steps. Those values generate telemetry; deterministic assessment then classifies the measured pattern. Scenario identifiers are never exposed as evidence, hypotheses or expected outcomes. A run below the detector envelope produces no incident and no action.
 
 ## Governed Operations boundary
 
@@ -58,7 +60,7 @@ The current Python deployment is one fleet/orchestrator with internal sub-agents
 
 Incident stages are deterministic. Actions require a permitted caller, current incident version, allowed state, known parameter, bounded amount and unique idempotency key. High-risk shutdown requires human approval.
 
-The hero scenario is not answer-tagged. The selected scenario affects raw simulator conditions; downstream detection and policy operate on resulting telemetry only.
+The hero scenario is not answer-tagged. A selected preset or custom disturbance affects raw simulator conditions; downstream detection, hypothesis selection and policy operate on resulting telemetry only.
 
 ## Measured calibration boundary
 

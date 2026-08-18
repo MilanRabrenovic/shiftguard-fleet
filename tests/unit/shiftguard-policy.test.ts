@@ -1,5 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {applyDigitalTwinAction, calculateProcessDeviation, evaluateActionPolicy, RECOVERY_TARGET, shouldCreateIncident, UCI_HYDRAULIC_CALIBRATION} from "@shadow-moc/domain";
+import {scenarioControlSchema} from "@shadow-moc/contracts";
 import type {Incident, RecoveryOption, TelemetrySample} from "@shadow-moc/contracts";
 
 const incident = (stage: Incident["stage"] = "POLICY_CHECK"): Incident => ({id: "INC-104", machineId: "M-04", stage, detectedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), version: 4, processDeviationIndex: 70, correlatedDeviations: 3, projectedThresholdMinutes: 34, summary: "test", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], actions: [], verifications: [], assignedAgents: []});
@@ -57,5 +58,11 @@ describe("ShiftGuard deterministic boundaries", () => {
     expect(reducedCooling.vibration).toBeGreaterThan(healthy.vibration);
     expect(nearTotalFailure.temperature).toBeGreaterThan(reducedCooling.temperature);
     expect(UCI_HYDRAULIC_CALIBRATION.interventionOutcomesAreSimulated).toBe(true);
+  });
+
+  it("accepts judge composition only inside the bounded simulator envelope", () => {
+    expect(scenarioControlSchema.safeParse({scenario: "CUSTOM_COMPOSITE", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST"}).success).toBe(false);
+    expect(scenarioControlSchema.safeParse({scenario: "CUSTOM_COMPOSITE", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST", custom: {coolingLossPercent: 45, flowRestrictionPercent: 15, pumpLeakagePercent: 8, valveLagMs: 120, loadIncreasePercent: 8, temperatureSensorBiasC: 0, processOnsetStep: 1, sensorOnsetStep: 3}}).success).toBe(true);
+    expect(scenarioControlSchema.safeParse({scenario: "CUSTOM_COMPOSITE", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST", custom: {coolingLossPercent: 120, flowRestrictionPercent: 15, pumpLeakagePercent: 8, valveLagMs: 120, loadIncreasePercent: 8, temperatureSensorBiasC: 0, processOnsetStep: 1, sensorOnsetStep: 3}}).success).toBe(false);
   });
 });
