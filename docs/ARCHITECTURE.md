@@ -55,7 +55,7 @@ The live Operations service invokes the real Agent Runtime resource and never fa
 
 The source-based Runtime extends its normal CA bundle with the exact Gateway CA and keeps TLS verification enabled. The Runtime-only token-binding opt-out was explicitly approved and deployed, but a directly fetched Agent Identity credential is still not a Cloud Run-compatible OIDC token; Cloud Run rejects it with HTTP 401 before the application receives the request.
 
-The implemented but not yet cloud-configured solution uses a dedicated `shiftguard-agent-invoker` service account as the privilege-bearing identity. Agent Identity would receive only `roles/iam.serviceAccountOpenIdTokenCreator` on that account, which would receive only `run.invoker` on Operations. Runtime would ask IAM Credentials for a five-minute audience-bound OIDC token and would never store a service-account key. `iamcredentials.googleapis.com` must also be explicitly registered and endpoint-authorized through Agent Gateway before deployment.
+The deployed solution uses a dedicated `shiftguard-agent-invoker` service account as the privilege-bearing identity. Agent Identity has only `roles/iam.serviceAccountOpenIdTokenCreator` on that account, which has only `run.invoker` on Operations. Runtime asks the individually registered and endpoint-authorized IAM Credentials API for a five-minute audience-bound OIDC token; no service-account key exists. A complete hosted hero run proves that this path reaches every specialist tool while Operations remains private.
 
 ## Agent topology
 
@@ -86,6 +86,6 @@ Recorded mode stores a clearly labelled local verified-memory record. Live mode 
 
 Cloud Run/IAM/Firestore fallbacks may preserve functionality but do not satisfy the named managed-service requirements. Submission claims are gated on real Runtime, Registry, Memory Bank, Identity, Gateway, Model Armor and Observability proof.
 
-Current cloud proof includes the full four-role ADK fleet, Gemini execution, Agent Identity, honest Registry discovery, the separately registered governed Operations endpoint, a real Gateway binding with IAP dry-run policy, Firestore, Cloud Tasks, public/private Cloud Run services and managed Runtime logs. A complete governed tool call has not yet succeeded, so Gateway remains a release gate rather than a finished claim. Memory Bank code is deployed but has not completed a hosted promotion; Model Armor enforcement and a visible Cloud Trace span also remain open gates.
+Current cloud proof includes the full four-role ADK fleet, Gemini execution, Agent Identity, honest Registry discovery, the separately registered governed Operations and IAM Credentials endpoints, a real Gateway binding with IAP dry-run policy, Firestore, Cloud Tasks, public/private Cloud Run services, managed Runtime logs, a governed tool-level Cloud Trace and a persisted verified Memory Bank record. The complete hosted hero path has succeeded. Model Armor enforcement and an IAP enforcement-mode rerun remain open managed-service gates.
 
 The ShiftGuard Terraform directory provisions only known application infrastructure and deliberately excludes the managed Agent Platform resources until Phase 0 feasibility is proven. It has no dependency on the legacy Spanner instance.

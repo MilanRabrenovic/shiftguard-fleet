@@ -1,7 +1,7 @@
 # ShiftGuard Fleet — Project State
 
 **Last updated:** 2026-08-18
-**Current phase:** Local P0 is verified and the live application stack is deployed. Agent-to-Anywhere egress is now bound to the live Runtime; completing private-tool authentication is the remaining stop point before hosted release-gate verification.
+**Current phase:** Local P0 and the complete hosted hero vertical slice are verified. The remaining managed-service gate is Model Armor, followed by IAP enforcement and the hosted reliability suite.
 
 ## What works
 
@@ -35,7 +35,11 @@
 - Registered the exact private Operations URL as `ShiftGuard Governed Operations` in regional Agent Registry and granted the Runtime Agent Identity `roles/iap.egressor` only to that endpoint.
 - Created the persistent `shiftguard-egress` Agent-to-Anywhere Gateway in `europe-west1`, attached the `shiftguard-iap-policy` authorization policy with IAP audit-only/dry-run enforcement, registered only the Operations and required Google API endpoint variants, and bound the existing Runtime to the Gateway.
 - Installed the Gateway CA alongside the normal certifi trust bundle for the source-based Python Runtime. TLS verification remains enabled; no global certificate bypass or insecure transport is used.
+- Dedicated keyless `shiftguard-agent-invoker` identity: only `run.invoker` on Operations; Runtime Agent Identity has only `roles/iam.serviceAccountOpenIdTokenCreator` on that account; IAM Credentials is individually registered and endpoint-authorized through Gateway.
 - Deployed a verified-only Memory Bank sink. It refuses promotion without deterministic `RECOVERED` verification and advances to `RESOLVED` only after `GenerateMemories` is accepted.
+- Completed hosted hero run `0GvsagSsYkvFlYY1femJ`: autonomous detection, managed Coordinator/Investigator/Planner/Verifier calls, policy-authorized failed first intervention, replanning, successful second intervention, deterministic recovery, work order, `RESOLVED` state and live Memory Bank persistence.
+- Read-only Memory Bank verification returned managed memory `5545756880351002624` with the expected factory/machine scope and only the verified final intervention.
+- Cloud Trace `01dd6b6e1485bcb5dc25e863349299c8` contains the governed `/internal/tools/simulate-intervention` span from the successful hosted run; message-content capture remains disabled.
 
 ## Verification record
 
@@ -76,12 +80,10 @@ Enabled platform/application APIs include Vertex AI, Agent Registry, Model Armor
 
 ## Not complete or verified
 
-- No completed hosted Memory Bank write/retrieval yet; the deployed integration cannot be reached until the live workflow passes governed tool egress.
-- Agent Gateway routing and endpoint-scoped IAP egress are configured. IAP remains deliberately in audit-only/dry-run until the governed path passes end to end.
+- IAP remains deliberately in audit-only/dry-run. The governed path passes end to end, but enforcement must be enabled and reverified before submission.
 - No real Model Armor poisoned-document test.
-- Managed Runtime logs are proven. Cloud Trace spans have not yet appeared through the Trace list API after first-time telemetry setup, so trace proof remains incomplete.
-- The live topology reaches Gemini and the Investigator through the bound Gateway, then fails closed at Runtime → private Operations with HTTP 401. The explicitly approved Runtime-only `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False` opt-out is deployed, but Agent Identity's directly fetched credential is still not a Cloud Run-compatible OIDC ID token. Cloud Run logs confirm that the access token cannot be verified.
-- Source support now exists for keyless, short-lived OIDC impersonation through a dedicated least-privilege tool-invoker service account. Creating that identity, granting endpoint-only `run.invoker`, granting the Agent Identity only `roles/iam.serviceAccountOpenIdTokenCreator`, and registering `iamcredentials.googleapis.com` remain explicit cloud/IAM changes awaiting approval.
+- Managed Runtime logs and a tool-level Cloud Trace span are proven.
+- The Runtime-only `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False` opt-out remains deployed under explicit approval. Private Operations authentication now uses a five-minute, audience-bound OIDC token minted keylessly through the dedicated invoker identity.
 - Model Armor template creation is still permission-blocked. No project-level `roles/modelarmor.admin` grant has been made.
 - Ten hosted hero runs and two hosted control variations have not run.
 
@@ -89,11 +91,9 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 
 ## Next priority
 
-1. Obtain explicit approval for a dedicated `shiftguard-agent-invoker` service account, its Operations-only `run.invoker` binding, the Runtime Agent Identity's `roles/iam.serviceAccountOpenIdTokenCreator` binding on that account, and registration of `iamcredentials.googleapis.com` in the Gateway allowlist.
-2. Deploy the keyless OIDC configuration, reinvoke the Gateway-bound Runtime, and prove the registered private Operations endpoint end to end before changing IAP from dry-run to enforcement.
-3. Obtain explicit approval for the narrowly scoped Model Armor administrator grant, create the template, and attach/test the real poisoned-document policy.
-4. Prove verified-only Memory Bank promotion and a visible trace.
-5. Run ten hosted hero runs and two hosted control variations before UI feature work.
+1. Obtain explicit approval for the narrowly scoped Model Armor administrator grant, create the template, and attach/test the real poisoned-document policy.
+2. Capture Gateway/IAP audit evidence, move IAP from dry-run to enforcement, and rerun the complete hero path.
+3. Run ten hosted hero runs and two hosted control variations before further UI feature work.
 
 ## Handoff log
 
@@ -112,3 +112,5 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 - **2026-08-18 — Governed endpoint and Memory Bank boundary:** Registered the exact private Operations URL in regional Agent Registry and granted its endpoint-scoped IAP egress role to the Runtime identity. Updated Runtime to the official Vertex `AdkApp` and deployed a verified-only Memory Bank sink. Google rejected Service Extensions as restricted for the project, and Agent-to-Anywhere Gateway creation was left unperformed pending separate risk-aware approval. Verified 71 tests, typecheck, Cloud Build revision `20260818d`, healthy Cloud Run endpoints and a Terraform apply with 0 additions and 0 destroys.
 - **2026-08-18 — Persistent Agent Gateway:** Created `shiftguard-egress` in `shadow-moc-hackathon/europe-west1`, attached an IAP dry-run authorization policy, registered only the private Operations host and required Google API host variants, granted endpoint-scoped egress to the Runtime Agent Identity, installed the exact Gateway CA without disabling TLS verification, and updated the existing Runtime in place. Live invocation reaches Gemini and the Investigator but fails closed with HTTP 401 when the manually injected Agent Identity token reaches private Cloud Run; the documented CAA opt-out was not enabled without separate risk-aware approval.
 - **2026-08-18 — Runtime token-binding opt-out test:** Applied the user's explicit Runtime-only approval for `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False` and redeployed the same Runtime/Agent Identity. Gateway, Gemini and Investigator execution still succeed, but Cloud Run continues to reject the directly fetched Agent Identity credential as a non-verifiable access token. Added undeployed support for keyless short-lived OIDC impersonation through a dedicated least-privilege invoker; no service account or IAM binding was created.
+- **2026-08-18 — Governed hosted hero proven:** Created the approved keyless `shiftguard-agent-invoker`, granted only Operations invoke and Agent Identity OIDC minting, registered/authorized IAM Credentials through Gateway, and redeployed the same Runtime. Fixed the Memory Bank REST path from the obsolete action form to `/memories:generate`. Hosted run `0GvsagSsYkvFlYY1femJ` completed with failed attempt one, successful attempt two, deterministic verification, work order, `RESOLVED` state and managed memory `5545756880351002624`. Local verify remained 71/71 plus build.
+- **2026-08-18 — Managed observability proven:** Read the Cloud Trace API after the hosted hero run and verified trace `01dd6b6e1485bcb5dc25e863349299c8` with a governed tool span for `/internal/tools/simulate-intervention`. Prompt/message content capture remains disabled.

@@ -125,7 +125,7 @@ export class AgentPlatformMemoryBank implements VerifiedMemorySink {
     const token = await this.auth.getAccessToken();
     if (!token) throw new Error("Memory Bank authentication did not return an access token.");
     const parent = `projects/${this.projectId}/locations/${this.location}/reasoningEngines/${this.reasoningEngineId}`;
-    const response = await fetch(`https://${this.location}-aiplatform.googleapis.com/v1beta1/${parent}:generateMemories`, {
+    const response = await fetch(`https://${this.location}-aiplatform.googleapis.com/v1beta1/${parent}/memories:generate`, {
       method: "POST",
       headers: {authorization: `Bearer ${token}`, "content-type": "application/json"},
       body: JSON.stringify({
