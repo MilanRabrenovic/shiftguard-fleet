@@ -1,0 +1,12 @@
+[project]
+name = "shiftguard-agent-runtime"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "google-adk[gcp,a2a]>=2.0.0,<3.0.0",
+  "google-cloud-aiplatform[agent_engines,adk]>=1.112.0",
+  "pydantic>=2.11.0,<3.0.0"
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

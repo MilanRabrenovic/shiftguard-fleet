@@ -1,0 +1,152 @@
+import {z} from "zod";
+
+export const incidentStageSchema = z.enum([
+  "DETECTED", "TRIAGING", "INVESTIGATING", "PLANNING", "POLICY_CHECK",
+  "EXECUTING", "VERIFYING", "REPLANNING", "AWAITING_APPROVAL",
+  "RECOVERED", "RESOLVED", "ESCALATED", "FAILED"
+]);
+export type IncidentStage = z.infer<typeof incidentStageSchema>;
+
+export const telemetrySchema = z.object({
+  timestamp: z.string().datetime(),
+  coolantPressure: z.number(),
+  outletTemperature: z.number(),
+  secondaryTemperature: z.number(),
+  vibration: z.number(),
+  lineAThroughput: z.number(),
+  lineBThroughput: z.number()
+});
+export type TelemetrySample = z.infer<typeof telemetrySchema>;
+
+export const scenarioControlSchema = z.object({
+  scenario: z.enum(["COOLING_DEGRADATION", "SENSOR_CONFLICT"]),
+  driftStrength: z.enum(["MILD", "NOMINAL", "SEVERE"]).default("NOMINAL"),
+  firstResponse: z.enum(["RESPONSIVE", "RESISTANT"]).default("RESISTANT"),
+  speed: z.enum(["NORMAL", "FAST"]).default("FAST")
+}).strict();
+export type ScenarioControl = z.infer<typeof scenarioControlSchema>;
+
+export const evidenceSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  value: z.string(),
+  direction: z.enum(["SUPPORTS", "CONTRADICTS", "CONTEXT"]),
+  source: z.string()
+});
+export type EvidenceItem = z.infer<typeof evidenceSchema>;
+
+export const hypothesisSchema = z.object({
+  cause: z.string(),
+  support: z.enum(["SUPPORTED", "PLAUSIBLE", "CONFLICTED", "INSUFFICIENT"]),
+  supportingEvidenceIds: z.array(z.string()),
+  contradictingEvidenceIds: z.array(z.string())
+});
+export type DiagnosticHypothesis = z.infer<typeof hypothesisSchema>;
+
+export const recoveryOptionSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  action: z.enum(["REDUCE_THROUGHPUT", "SHIFT_LOAD", "CONTROLLED_SHUTDOWN", "CALIBRATION_WORK_ORDER"]),
+  amount: z.number().optional(),
+  risk: z.enum(["LOW", "MEDIUM", "HIGH"]),
+  expectedResponse: z.string(),
+  policy: z.enum(["ALLOWED", "REQUIRES_APPROVAL", "FORBIDDEN"])
+});
+export type RecoveryOption = z.infer<typeof recoveryOptionSchema>;
+
+export const actionRecordSchema = z.object({
+  id: z.string(),
+  optionId: z.string(),
+  label: z.string(),
+  requestedBy: z.enum(["incident_coordinator", "recovery_planner"]),
+  risk: z.enum(["LOW", "MEDIUM", "HIGH"]),
+  policy: z.enum(["ALLOWED", "REQUIRES_APPROVAL", "FORBIDDEN"]),
+  status: z.enum(["PROPOSED", "APPROVED", "EXECUTED", "REJECTED", "ROLLED_BACK"]),
+  idempotencyKey: z.string(),
+  createdAt: z.string().datetime(),
+  executedAt: z.string().datetime().optional(),
+  rollback: z.record(z.string(), z.number()).optional()
+});
+export type ActionRecord = z.infer<typeof actionRecordSchema>;
+
+export const verificationSchema = z.object({
+  attempt: z.number().int().positive(),
+  result: z.enum(["RECOVERED", "PARTIAL", "FAILED", "INCONCLUSIVE"]),
+  summary: z.string(),
+  checkedAt: z.string().datetime(),
+  criteria: z.array(z.object({label: z.string(), passed: z.boolean(), detail: z.string()}))
+});
+export type VerificationResult = z.infer<typeof verificationSchema>;
+
+export const agentExecutionSchema = z.object({
+  id: z.string(),
+  agent: z.enum(["incident_coordinator", "process_investigator", "recovery_planner", "verification_agent", "deterministic_policy"]),
+  label: z.string(),
+  status: z.enum(["RUNNING", "COMPLETED", "FAILED", "BLOCKED"]),
+  summary: z.string(),
+  executor: z.enum(["RECORDED", "DETERMINISTIC", "AGENT_RUNTIME"]),
+  startedAt: z.string().datetime(),
+  completedAt: z.string().datetime().optional()
+});
+export type AgentExecution = z.infer<typeof agentExecutionSchema>;
+
+export const auditEventSchema = z.object({
+  id: z.string(),
+  type: z.enum(["TELEMETRY", "INCIDENT", "AGENT", "POLICY", "ACTION", "VERIFICATION", "WORK_ORDER", "MEMORY", "SECURITY"]),
+  title: z.string(),
+  detail: z.string(),
+  timestamp: z.string().datetime()
+});
+export type AuditEvent = z.infer<typeof auditEventSchema>;
+
+export const incidentSchema = z.object({
+  id: z.string(),
+  machineId: z.string(),
+  stage: incidentStageSchema,
+  detectedAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+  version: z.number().int().nonnegative(),
+  processDeviationIndex: z.number().min(0).max(100),
+  correlatedDeviations: z.number().int().nonnegative(),
+  projectedThresholdMinutes: z.number().nonnegative().nullable(),
+  summary: z.string(),
+  recoveryAttempts: z.number().int().nonnegative(),
+  evidence: z.array(evidenceSchema),
+  hypotheses: z.array(hypothesisSchema),
+  options: z.array(recoveryOptionSchema),
+  actions: z.array(actionRecordSchema),
+  verifications: z.array(verificationSchema),
+  assignedAgents: z.array(z.string()),
+  workOrderId: z.string().optional(),
+  memoryId: z.string().optional()
+});
+export type Incident = z.infer<typeof incidentSchema>;
+
+export const scenarioRunSchema = z.object({
+  id: z.string(),
+  status: z.enum(["READY", "RUNNING", "COMPLETED", "FAILED"]),
+  mode: z.enum(["RECORDED", "LIVE"]),
+  controls: scenarioControlSchema,
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+  telemetry: z.array(telemetrySchema),
+  incident: incidentSchema.nullable(),
+  executions: z.array(agentExecutionSchema),
+  audit: z.array(auditEventSchema),
+  workOrders: z.array(z.object({id: z.string(), kind: z.string(), priority: z.string(), status: z.string(), summary: z.string()})),
+  memories: z.array(z.object({id: z.string(), status: z.literal("VERIFIED"), cause: z.string(), intervention: z.string(), outcome: z.string()}))
+});
+export type ScenarioRun = z.infer<typeof scenarioRunSchema>;
+
+export const factorySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  lines: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    throughput: z.number(),
+    machines: z.array(z.object({id: z.string(), name: z.string(), type: z.string(), status: z.string()}))
+  })),
+  baselines: z.object({coolantPressure: z.number(), outletTemperature: z.number(), vibration: z.number()})
+});
+export type Factory = z.infer<typeof factorySchema>;

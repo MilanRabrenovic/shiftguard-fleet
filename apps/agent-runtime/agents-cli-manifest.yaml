@@ -1,0 +1,5 @@
+name: shiftguard-fleet
+agent_directory: app
+create_params:
+  deployment_target: agent_runtime
+  session_type: memory_bank

@@ -1,35 +1,47 @@
-# Shadow MOC — Four-minute demo script
+# ShiftGuard Fleet — Four-Minute Demo
 
-## 0:00–0:25 — The point
+This script is an implementation contract. Rehearse every milestone against the hosted workflow.
 
-“A single operational change can look routine. Then another change arrives, and the configuration on the plant floor no longer matches the configuration in the approved safety review. Shadow MOC does not predict accidents or certify equipment; it identifies that evidence gap so a human can review it.”
+## 0:00–0:20 — Problem and normal factory
 
-## 0:25–1:05 — First operational change
+“Small correlated changes can become expensive incidents while operators are still gathering context. ShiftGuard gives them an autonomous response fleet.”
 
-Paste or upload a judge-authored maintenance record saying P-18 was replaced temporarily with P-31. Point out its `Judge supplied` badge, SHA-256 checksum, source citation, and `REVIEW_REQUIRED` result. This is deliberate: one changed detail alone has not yet created the compounded evidence gap.
+Show healthy telemetry and no chat prompt.
 
-State that manual and sample inputs use the same ingestion path. No expected severity, scenario label, missing-MOC hint, or resolution hint enters runtime processing.
+## 0:20–0:40 — Drift and deterministic detection
 
-## 1:05–1:50 — A second change changes the picture
+Start cooling degradation. Show pressure, temperature and vibration diverge. The detector creates an incident only after correlated policy conditions hold.
 
-Without selecting **New run**, submit a later PLC audit changing LIC-204 from 82 to 94. Show that the page now says **Add to this run** and that the evidence timeline contains both independent records.
+## 0:40–1:20 — Delegated investigation
 
-## 1:50–2:35 — Accumulated configuration and deterministic evidence gap
+Show Coordinator selecting Process Investigator, evidence for/against hypotheses, machine history and previous verified memory.
 
-Show **Before -> Current Configuration** first, then the timeline and evidence relationship path. Explain that Gemini extracts cited facts, deterministic code reconstructs the combined state by `occurredAt`, Spanner Graph finds affected assumptions, and deterministic policy chooses the finding. Highlight PHA-014: P-18 at 82. Show `CRITICAL_EVIDENCE_GAP`, its explicit rules, missing evidence, source citation, and review case. Do not call it a danger probability or claim the equipment is unsafe.
+## 1:20–1:50 — Planning and policy
 
-## 2:35–3:25 — Untagged evidence recomputation
+Show three options. The deterministic gateway allows the low-risk throughput action and marks shutdown as approval-required.
 
-Upload the engineering review as ordinary text. It is not labelled as resolving the case. Show the new immutable `SUPPORTED` finding revision and `AWAITING_HUMAN_APPROVAL` case status.
+## 1:50–2:15 — Failed intervention
 
-## 3:25–4:00 — Human control and architecture
+Show throughput -8%, continued temperature rise and the Verification Agent rejecting recovery.
 
-Approve the case as the human reviewer, then show the closed case remains visible. Mention public API -> Storage -> Pub/Sub -> private worker -> ADK/Gemini -> Spanner Graph -> deterministic policy. Close with the 36-case recorded report and clearly separate it from hosted live-validation proof.
+## 2:15–2:55 — Replan and recover
 
-## Judge integrity question
+Coordinator replans. Shift 18% load to Line A. Show subsequent telemetry respond, independent recovery verification, work order and verified-memory promotion.
 
-If asked, “Is this scripted?” answer exactly:
+## 2:55–3:12 — Abstention
 
-> The button only streams synthetic operational data. It uses the same ingestion and investigation pipeline as externally submitted events, and the expected outcome is never provided to the agent.
+Show the conflicting-sensor result: no production mutation, calibration work order.
 
-Do not mention Novi Sad or suggest the system could have predicted or prevented a real incident.
+## 3:12–3:28 — Architecture and fleet
+
+Show the four bounded roles, real Registry representation and deterministic tool gateway.
+
+## 3:28–3:42 — Model Armor
+
+Show `fixtures/shiftguard/security/poisoned-maintenance-note.txt` blocked by the real configured service. Recorded simulation does not count.
+
+## 3:42–4:00 — Google proof
+
+Show unmistakable live Runtime, Registry, Memory Bank, Gateway/Identity, Observability trace and Cloud Run evidence.
+
+Nothing essential may occur after 4:00.

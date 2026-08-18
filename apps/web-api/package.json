@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch --import tsx src/server.ts",
+    "dev": "node --watch --import tsx src/shiftguard-server.ts",
     "dev:ui": "vite --host 0.0.0.0",
     "build": "vite build",
-    "start": "node --import tsx src/server.ts"
+    "start": "node --import tsx src/shiftguard-server.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.2",

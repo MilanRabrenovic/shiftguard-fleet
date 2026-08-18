@@ -1,21 +1,21 @@
-# Shadow MOC — Working Agreement
+# ShiftGuard Fleet — Working Agreement
 
 Read this file, [README.md](README.md), [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md), [docs/COMMANDS.md](docs/COMMANDS.md), and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing this repository.
 
 ## Product in one sentence
 
-Shadow MOC identifies when an operational change makes previously approved safety evidence no longer applicable. It is a review-assistance system; it does **not** predict accidents or certify equipment as safe.
+ShiftGuard Fleet detects correlated factory-process drift, delegates investigation and recovery planning to bounded specialists, executes only deterministic policy-approved digital-twin actions, and independently verifies the result.
 
-> Safety evidence should expire when the assumptions supporting it change.
+> Agentic where judgment is useful. Deterministic where safety matters.
 
 ## Non-negotiable boundaries
 
-- Gemini may extract facts and explain evidence. Deterministic code alone selects a `FindingState`.
-- A case never closes automatically. It may close only after a human approves a `SUPPORTED` finding revision.
-- The guided demo injects raw fixtures through the same ingestion service as normal events. It must never send scenario labels, expected outcomes, danger flags, missing-MOC hints, or resolution hints to runtime code, prompts, policy inputs, or graph adapters.
-- Runtime fixture files contain operational input only. Expected results belong only in `evals/`, which production images must not copy.
-- Do not turn extraction confidence into a numeric risk or danger score.
-- Do not claim that Shadow MOC would have predicted or prevented a real incident.
+- Gemini/ADK may investigate, compare hypotheses, plan and explain. Deterministic code owns detection, action authorization, tool mutation, idempotency, incident transitions and recovery criteria.
+- Autonomous mutations affect the synthetic digital twin only. Do not claim direct industrial control, safety certification or accident prevention.
+- Scenario controls change simulator conditions only. Scenario IDs and expected outcomes must never enter agent prompts, policy inputs or tool decisions.
+- Unverified hypotheses must never enter trusted Memory Bank state.
+- Local descriptors are not Google Agent Registry records. Recorded adapters are not Agent Runtime, Memory Bank, Identity, Gateway, Model Armor or managed Observability.
+- Technical fallbacks keep the product functional but never count as Fortified Enterprise Fleet compliance.
 
 The full state machines, demo-integrity rules, and current gap list live in [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
 
@@ -44,6 +44,5 @@ The full state machines, demo-integrity rules, and current gap list live in [doc
 - TypeScript end-to-end, Node `>=24.13.0`, npm `>=11.8.0`, npm workspaces.
 - Validate external/API data with the shared Zod contracts in `packages/contracts`.
 - Keep production and recorded adapters behind domain interfaces; do not add mode checks to deterministic policy code.
-- Findings and cases are separate state machines. Every recomputation creates a new immutable finding revision.
+- Incident, action and verification state transitions remain deterministic and auditable.
 - Use synthetic English-only data. Do not introduce real industrial/customer data.
-

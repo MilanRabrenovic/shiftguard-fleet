@@ -1,399 +1,64 @@
-import {useEffect, useMemo, useRef, useState} from "react";
+import React, {useEffect, useMemo, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
-import {Background, BaseEdge, Controls, EdgeLabelRenderer, getBezierPath, Position, ReactFlow, type Edge as FlowEdge, type EdgeProps, type Node as FlowNode} from "@xyflow/react";
-import type {
-  Artifact,
-  ConfigurationSnapshot,
-  FindingRevision,
-  InformationalObservation,
-  Investigation,
-  InvestigationStep,
-  OperationalChange,
-  RawEventEnvelope,
-  ReviewCase,
-  RunOutcome
-} from "@shadow-moc/contracts";
-import "@xyflow/react/dist/style.css";
+import type {ScenarioControl, ScenarioRun, TelemetrySample} from "@shadow-moc/contracts";
 import "./styles.css";
 
-type RunSummary = {
-  mode: "recorded" | "live";
-  runId: string;
-  runOutcome: RunOutcome | null;
-  finding: FindingRevision | null;
-  reviewCase: ReviewCase | null;
-  events: RawEventEnvelope[];
-  artifacts: Artifact[];
-  changes: OperationalChange[];
-  observations: InformationalObservation[];
-  configurationSnapshot: ConfigurationSnapshot | null;
-  investigation: Investigation | null;
-  investigationSteps: InvestigationStep[];
+type AgentManifest = {agents: Array<{id: string; name: string; version: string; role: string; tools: string[]}>; registry: {kind: string; managedGoogleRegistry: boolean; note: string}};
+
+const post = async <T,>(url: string, body?: unknown): Promise<T> => {
+  const response = await fetch(url, {method: "POST", headers: {"content-type": "application/json"}, body: body === undefined ? undefined : JSON.stringify(body)});
+  if (!response.ok) throw new Error((await response.json() as {error?: string}).error ?? `HTTP ${response.status}`);
+  return response.json() as Promise<T>;
 };
+const formatTime = (value: string): string => new Date(value).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+const titleCase = (value: string): string => value.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
-type PublicStatus = {mode: "recorded" | "live"; liveEvidenceLab: boolean; judgeCodeRequired: boolean; customSandboxesEnabled: boolean};
-type Baseline = {
-  tenantId: string;
-  name: string;
-  assets: Array<{id: string; displayName: string; aliases: string[]}>;
-  assumption: {id: string; title: string; predicates: Array<{predicateId: string; subjectId: string; property: string; expectedValues: string[]}>} | null;
-};
-
-const engineeringReview = `Engineering Review ER-205
-
-This review covers temporary pump P-31 operating on Northstar Line 3 with LIC-204 setpoint 94. The reviewed configuration replaces the previous P-18 / 82 operating configuration for the documented temporary period.
-
-Approved by: Process Safety Lead
-Effective: 2026-08-12`;
-
-const humanize = (value: string | null | undefined): string => value ? value.replaceAll("_", " ").toLowerCase().replace(/^./, (letter) => letter.toUpperCase()) : "—";
-const statusTone = (status?: string | null): string => {
-  if (status === "CRITICAL_EVIDENCE_GAP" || status === "PROCESSING_FAILED") return "critical";
-  if (["REVIEW_REQUIRED", "EVIDENCE_REQUESTED", "MORE_INFORMATION_REQUIRED", "UNDETERMINED"].includes(status ?? "")) return "review";
-  if (["SUPPORTED", "AWAITING_HUMAN_APPROVAL", "CLOSED", "NO_RELEVANT_CHANGE"].includes(status ?? "")) return "supported";
-  return "neutral";
-};
-
-const responseError = async (response: Response, fallback: string): Promise<string> => {
-  try {
-    const body = await response.json() as {error?: unknown};
-    return typeof body.error === "string" ? body.error : fallback;
-  } catch { return fallback; }
-};
-
-const describeRelationship = (relationship: string): string => ({
-  AFFECTS: "Changes",
-  COVERED_BY: "Reviewed in",
-  ASSUMES: "Approved for"
-}[relationship] ?? relationship.replaceAll("_", " "));
-
-const describeGraphNode = (node: string): string => ({
-  "P-31": "Pump P-31",
-  "Operating configuration": "Current operating configuration",
-  "PHA-014 reviewed configuration": "PHA-014 safety review",
-  "assumption_p18_lic204_82": "Approved setup: P-18 / LIC-204 at 82"
-}[node] ?? node);
-
-const humanizeCoverage = (value: string | null | undefined): string => ({
-  MATCHES_CURRENT_CONFIGURATION: "Matches approved setup",
-  STALE: "Does not match current setup",
-  COVERED_BY_MOC: "Covered by approved change review",
-  MISSING: "Required evidence is missing",
-  UNKNOWN: "Evidence status is unknown"
-}[value ?? ""] ?? humanize(value));
-
-const explainPolicyRule = (rule: string): string => ({
-  COMPOUND_CONFIGURATION_OUTSIDE_EVIDENCE: "Two reviewed details changed",
-  MOC_COVERAGE_REQUIRED: "An approved change review is required",
-  ASSUMPTION_PREDICATE_CHANGED: "A reviewed detail changed",
-  ENGINEERING_REVIEW_COVERS_CONFIGURATION: "Engineering review covers this setup",
-  CURRENT_CONFIGURATION_MATCHES_BASELINE: "Current setup matches the approved review",
-  ENTITY_IDENTITY_REQUIRED: "Equipment identity needs confirmation",
-  BASELINE_CONTEXT_REQUIRED: "Baseline context is needed",
-  CONTRADICTORY_CURRENT_CONFIGURATION: "Conflicting information needs correction"
-}[rule] ?? humanize(rule));
-
-/**
- * SVG edge labels are constrained by the small gaps between nodes and can be
- * clipped behind a node after React Flow rescales. Render the relationship as
- * an HTML label above the canvas instead, so it stays centered and legible.
- */
-function DependencyEdge({id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, markerEnd, data}: EdgeProps) {
-  const [path, labelX, labelY] = getBezierPath({sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition});
-  const relationship = typeof data?.relationship === "string" ? describeRelationship(data.relationship) : "Changes";
-  return <>
-    <BaseEdge id={id} path={path} markerEnd={markerEnd} />
-    <EdgeLabelRenderer>
-      <div className="dependencyEdgeLabel nodrag nopan" style={{transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`}}>
-        {relationship}
-      </div>
-    </EdgeLabelRenderer>
-  </>;
+function Sparkline({samples, field, color, min, max}: {samples: TelemetrySample[]; field: keyof TelemetrySample; color: string; min: number; max: number}) {
+  const points = samples.map((sample, index) => `${samples.length <= 1 ? 0 : index / (samples.length - 1) * 100},${38 - Math.max(0, Math.min(1, (Number(sample[field]) - min) / (max - min))) * 34}`).join(" ");
+  return <svg className="spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 32 H100" className="gridLine"/><polyline points={points} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>;
 }
-
-const dependencyEdgeTypes = {dependency: DependencyEdge};
-
-const northstarPathLayout = [
-  {x: 58, y: 26, sourcePosition: Position.Right, targetPosition: Position.Left},
-  {x: 338, y: 26, sourcePosition: Position.Bottom, targetPosition: Position.Left},
-  {x: 338, y: 146, sourcePosition: Position.Left, targetPosition: Position.Top},
-  {x: 58, y: 146, sourcePosition: Position.Right, targetPosition: Position.Right}
-] as const;
+function Metric({label, value, unit, samples, field, color, min, max}: {label: string; value: string | number; unit: string; samples: TelemetrySample[]; field: keyof TelemetrySample; color: string; min: number; max: number}) {
+  return <article className="metric"><div><span>{label}</span><strong>{value}<small>{unit}</small></strong></div><Sparkline samples={samples} field={field} color={color} min={min} max={max}/></article>;
+}
 
 function App() {
-  const [publicStatus, setPublicStatus] = useState<PublicStatus | null>(null);
-  const [baseline, setBaseline] = useState<Baseline | null>(null);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [showAccess, setShowAccess] = useState(false);
-  const [judgeCode, setJudgeCode] = useState("");
-  const [runId, setRunId] = useState<string | null>(null);
-  const [summary, setSummary] = useState<RunSummary | null>(null);
-  const [refreshNonce, setRefreshNonce] = useState(0);
+  const [run, setRun] = useState<ScenarioRun | null>(null);
+  const [agents, setAgents] = useState<AgentManifest | null>(null);
+  const [controls, setControls] = useState<ScenarioControl>({scenario: "COOLING_DEGRADATION", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST"});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sourceSystem, setSourceSystem] = useState("maintenance-note");
-  const [occurredAt, setOccurredAt] = useState(new Date().toISOString().slice(0, 16));
-  const [evidenceText, setEvidenceText] = useState("P-18 was replaced with P-31 temporarily. LIC-204 setpoint changed from 82 to 94.");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [correctionTarget, setCorrectionTarget] = useState("");
-  const [caseEvidence, setCaseEvidence] = useState(engineeringReview);
-  const [caseEvidenceFile, setCaseEvidenceFile] = useState<File | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const caseFileInput = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState("");
+  const stream = useRef<EventSource | null>(null);
+  useEffect(() => {void fetch("/api/v1/public/agents").then((response) => response.json()).then(setAgents); return () => stream.current?.close();}, []);
 
-  const refreshPublic = async () => {
-    const [statusResponse, baselineResponse, sessionResponse] = await Promise.all([
-      fetch("/api/v1/public/status"), fetch("/api/v1/public/northstar"), fetch("/api/v1/judge/session")
-    ]);
-    if (statusResponse.ok) setPublicStatus(await statusResponse.json() as PublicStatus);
-    if (baselineResponse.ok) setBaseline(await baselineResponse.json() as Baseline);
-    if (sessionResponse.ok) setAuthenticated((await sessionResponse.json() as {authenticated: boolean}).authenticated);
-  };
-
-  useEffect(() => { void refreshPublic(); }, []);
-
-  useEffect(() => {
-    if (!runId) return;
-    let active = true;
-    let timer: number | undefined;
-    const refresh = async () => {
-      const response = await fetch(`/api/v1/runs/${encodeURIComponent(runId)}`);
-      if (response.status === 401) { setAuthenticated(false); setShowAccess(true); return; }
-      if (!response.ok || !active) return;
-      const next = await response.json() as RunSummary;
-      if (!active) return;
-      setSummary(next);
-      // Continue only while the worker has work to report. Recreating React
-      // Flow from identical completed snapshots caused visible graph flicker.
-      if (next.investigation?.status === "QUEUED" || next.investigation?.status === "RUNNING") {
-        timer = window.setTimeout(() => void refresh(), 800);
-      }
-    };
-    void refresh();
-    return () => { active = false; if (timer) window.clearTimeout(timer); };
-  }, [runId, refreshNonce]);
-
-  const requireAccess = (): boolean => {
-    if (!publicStatus?.judgeCodeRequired || authenticated) return true;
-    setShowAccess(true);
-    return false;
-  };
-
-  const authenticate = async () => {
-    setBusy(true); setError(null);
-    const response = await fetch("/api/v1/judge/session", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({code: judgeCode})});
-    setBusy(false);
-    if (!response.ok) { setError(await responseError(response, "The judge code was not accepted.")); return; }
-    setAuthenticated(true); setShowAccess(false); setJudgeCode("");
-  };
-
-  const createRun = async (): Promise<string> => {
-    const response = await fetch("/api/v1/runs", {method: "POST", headers: {"content-type": "application/json"}, body: "{}"});
-    if (!response.ok) throw new Error(await responseError(response, "Could not create an isolated run."));
-    return (await response.json() as {runId: string}).runId;
-  };
-
-  const submitEvidence = async () => {
-    if (!requireAccess()) return;
-    if (!selectedFile && !evidenceText.trim()) { setError("Paste evidence or choose a supported file."); return; }
-    setBusy(true); setError(null);
+  const start = async (): Promise<void> => {
+    setBusy(true); setError(""); stream.current?.close();
     try {
-      const targetRun = runId ?? await createRun();
-      const data = new FormData();
-      if (selectedFile) data.append("file", selectedFile);
-      else {
-        data.append("text", evidenceText.trim());
-        // Pasted prose is always text. Source-system selection describes provenance;
-        // it must not make non-JSON bytes pretend to be application/json.
-        data.append("filename", "judge-input.txt");
-        data.append("mimeType", "text/plain");
-      }
-      data.append("sourceSystem", sourceSystem);
-      data.append("occurredAt", new Date(occurredAt).toISOString());
-      data.append("idempotencyKey", crypto.randomUUID());
-      if (correctionTarget) data.append("supersedesEventId", correctionTarget);
-      const response = await fetch(`/api/v1/runs/${encodeURIComponent(targetRun)}/artifacts`, {method: "POST", body: data});
-      if (!response.ok) throw new Error(await responseError(response, "The artifact could not be submitted."));
-      setRunId(targetRun); setSummary(null); setRefreshNonce((version) => version + 1); setSelectedFile(null); setCorrectionTarget("");
-      if (fileInput.current) fileInput.current.value = "";
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Evidence submission failed."); }
-    finally { setBusy(false); }
+      const created = await post<ScenarioRun>("/api/v1/scenario-runs", controls); setRun(created);
+      const source = new EventSource(`/api/v1/scenario-runs/${created.id}/stream`); stream.current = source;
+      source.onmessage = (event) => setRun(JSON.parse(event.data) as ScenarioRun);
+      source.onerror = () => setError("Live event stream interrupted. The backend workflow continues independently.");
+      await post(`/api/v1/scenario-runs/${created.id}/start`);
+    } catch (caught) {setError(caught instanceof Error ? caught.message : "Could not start scenario.");}
+    finally {setBusy(false);}
   };
 
-  const loadSample = async () => {
-    if (!requireAccess()) return;
-    setBusy(true); setError(null);
-    try {
-      const response = await fetch("/api/v1/demo/scenarios/compound-change/run", {method: "POST", headers: {"content-type": "application/json"}, body: "{}"});
-      if (!response.ok) throw new Error(await responseError(response, "Sample evidence could not be submitted."));
-      setRunId((await response.json() as {runId: string}).runId); setSummary(null); setRefreshNonce((version) => version + 1);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Sample run failed."); }
-    finally { setBusy(false); }
-  };
+  const latest = run?.telemetry.at(-1);
+  const incident = run?.incident;
+  const activeAgent = [...(run?.executions ?? [])].reverse().find((execution) => execution.status === "RUNNING")?.agent;
+  const outcome = incident?.stage === "RESOLVED" ? (run?.memories.length ? "Verified recovery" : "Investigation resolved") : incident ? titleCase(incident.stage) : run?.status === "RUNNING" ? "Monitoring" : "Ready";
+  const maxAudit = useMemo(() => [...(run?.audit ?? [])].reverse().slice(0, 10), [run?.audit]);
 
-  const uploadCaseEvidence = async () => {
-    if (!summary?.reviewCase) return;
-    setBusy(true); setError(null);
-    const data = new FormData();
-    if (caseEvidenceFile) data.append("file", caseEvidenceFile);
-    else {
-      data.append("text", caseEvidence);
-      data.append("filename", "engineering-review.txt");
-      data.append("mimeType", "text/plain");
-    }
-    data.append("sourceSystem", "engineering");
-    data.append("occurredAt", new Date().toISOString());
-    data.append("purpose", "ENGINEERING_EVIDENCE");
-    data.append("idempotencyKey", crypto.randomUUID());
-    const response = await fetch(`/api/v1/cases/${summary.reviewCase.id}/evidence`, {method: "POST", body: data});
-    setBusy(false);
-    if (!response.ok) setError(await responseError(response, "Engineering evidence could not be submitted."));
-    else {
-      setSummary(null);
-      setRefreshNonce((version) => version + 1);
-      setCaseEvidenceFile(null);
-      if (caseFileInput.current) caseFileInput.current.value = "";
-    }
-  };
-
-  const approve = async () => {
-    if (!summary?.reviewCase) return;
-    setBusy(true); setError(null);
-    const response = await fetch(`/api/v1/cases/${summary.reviewCase.id}/approve`, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({approver: "Judge / Process Safety Lead"})});
-    setBusy(false);
-    if (!response.ok) setError(await responseError(response, "The case cannot close yet."));
-    else setRefreshNonce((version) => version + 1);
-  };
-
-  const reset = async () => {
-    if (runId && publicStatus?.mode === "recorded") await fetch("/api/v1/demo/reset", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({runId})});
-    setRunId(null); setSummary(null); setError(null);
-  };
-
-  const activeDependencyPath = summary?.finding?.dependencyPath;
-  const flowKey = summary?.finding && activeDependencyPath ? `${summary.finding.id}:${activeDependencyPath.nodes.join("|")}:${activeDependencyPath.edges.join("|")}` : "no-dependency-path";
-  const flow = useMemo(() => {
-    const labels = summary?.finding?.dependencyPath?.nodes ?? [];
-    const nodes: FlowNode[] = labels.map((label, index) => {
-      const position = northstarPathLayout[index] ?? {x: 58 + (index % 2) * 280, y: 26 + Math.floor(index / 2) * 120, sourcePosition: Position.Bottom, targetPosition: Position.Top};
-      return {id: `${index}-${label}`, position: {x: position.x, y: position.y}, data: {label: describeGraphNode(label)}, sourcePosition: position.sourcePosition, targetPosition: position.targetPosition, draggable: false, selectable: false, className: "evidenceFlowNode"};
-    });
-    const edges: FlowEdge[] = labels.slice(0, -1).map((_label, index) => ({id: `edge-${index}`, type: "dependency", source: nodes[index]!.id, target: nodes[index + 1]!.id, data: {relationship: summary?.finding?.dependencyPath?.edges[index] ?? "AFFECTS"}, animated: true, selectable: false}));
-    return {nodes, edges};
-  }, [flowKey]);
-
-  const observedOrder = useMemo(() => [...(summary?.events ?? [])].sort((a, b) => a.observedAt.localeCompare(b.observedAt)).map((event) => event.eventId), [summary]);
-  const baselineFacts = summary?.configurationSnapshot?.baselineFacts ?? [];
-  const currentFacts = summary?.configurationSnapshot?.currentFacts ?? [];
-  const configRows = useMemo(() => {
-    const keys = new Set([...baselineFacts, ...currentFacts].map((fact) => `${fact.subjectId}:${fact.property}`));
-    return [...keys].map((key) => ({
-      key,
-      baseline: baselineFacts.find((fact) => `${fact.subjectId}:${fact.property}` === key),
-      current: currentFacts.find((fact) => `${fact.subjectId}:${fact.property}` === key) ?? baselineFacts.find((fact) => `${fact.subjectId}:${fact.property}` === key),
-      delta: summary?.configurationSnapshot?.deltas.find((item) => `${item.subjectId}:${item.property}` === key)
-    }));
-  }, [baselineFacts, currentFacts, summary?.configurationSnapshot?.deltas]);
-
-  return <main className="shell">
-    <header className="topbar">
-      <div className="brand"><span className="brandMark">S</span><div><h1>Shadow MOC</h1><p>Evidence-expiry investigator</p></div></div>
-      <div className={`mode ${publicStatus?.mode === "live" ? "live" : "recorded"}`}><span className="pulse" />{publicStatus?.mode === "live" ? "LIVE GEMINI · GOOGLE CLOUD" : "RECORDED DEMO MODE"}</div>
-    </header>
-
-    <section className="hero">
-      <div>
-        <p className="eyebrow">Northstar Bottling · Line 3</p>
-        <h2>When reality changes, yesterday’s safety evidence may no longer apply.</h2>
-        <p>One change can look routine. Then another arrives. Shadow MOC rebuilds the combined current setup and checks whether the approved safety review still describes reality. It asks a human to review an evidence gap; it does not predict accidents.</p>
-      </div>
-      <div className="heroProof"><strong>WHEN DRIFT BUILDS QUIETLY</strong><span>One change can look routine</span><i>→</i><span>Another can change the whole setup</span><i>→</i><span>Humans review the evidence gap</span></div>
-    </section>
-
-    <section className="baselineStrip">
-      <div><p className="eyebrow">Known plant setup</p><h3>{baseline?.name ?? "Loading Northstar…"}</h3></div>
-      {(baseline?.assets ?? []).map((asset) => <div className="assetChip" key={asset.id}><strong>{asset.id}</strong><span>{asset.displayName}</span><small>{asset.aliases.join(" · ")}</small></div>)}
-      <div className="assumptionChip"><strong>PHA-014</strong><span>Safety review: P-18 · LIC-204 at 82</span><small>Approved baseline</small></div>
-    </section>
-
-    <section className="lab panel">
-      <div className="sectionHeading"><div><p className="eyebrow">Live Evidence Lab</p><h3>Track how separate changes accumulate</h3></div><span className="safeNote">Synthetic, non-sensitive data only</span></div>
-      <div className="labGrid">
-        <div className="inputColumn">
-          <div className="fieldRow">
-            <label>Source system<select value={sourceSystem} onChange={(event) => setSourceSystem(event.target.value)}><option value="maintenance-note">Maintenance / CMMS</option><option value="plc-audit">PLC audit / JSON</option><option value="procurement">Procurement</option><option value="engineering">Engineering</option><option value="other">Other</option></select></label>
-            <label>Occurred at<input type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} /></label>
-          </div>
-          <label>Paste evidence<textarea value={evidenceText} disabled={Boolean(selectedFile)} onChange={(event) => setEvidenceText(event.target.value)} placeholder="Describe what changed, using wording the system has never seen…" /></label>
-          <div className="or"><span>or attach real evidence</span></div>
-          <label className="dropzone"><input ref={fileInput} type="file" accept=".txt,.md,.json,.pdf,.jpg,.jpeg,.png,.webp" onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)} /><strong>{selectedFile?.name ?? "Choose PDF, document image, JSON, or text"}</strong><span>One artifact · 4 MB maximum</span></label>
-          {summary?.events.length ? <label>Correction target (optional)<select value={correctionTarget} onChange={(event) => setCorrectionTarget(event.target.value)}><option value="">Not a correction</option>{summary.events.map((event) => <option key={event.eventId} value={event.eventId}>{event.sourceSystem} · {new Date(event.occurredAt).toLocaleString()}</option>)}</select></label> : null}
-          <div className="actionRow"><button className="primary" disabled={busy} onClick={() => void submitEvidence()}>{busy ? "Working…" : runId ? "Add to this run" : "Investigate evidence"}</button><button className="secondary" disabled={busy} onClick={() => void loadSample()}>Load bundled sample</button>{runId && <button className="ghost" onClick={() => void reset()}>New run</button>}</div>
-          {runId && <p className="runHint">This run has {summary?.events.length ?? 0} submitted event{summary?.events.length === 1 ? "" : "s"}. Add the next change here; select <strong>New run</strong> only to start a separate investigation.</p>}
-        </div>
-        <div className="labPromise">
-          <p className="eyebrow">What the judge can verify</p>
-          <ol><li><b>01</b><span>Add a routine change, then add the next change to the same run.</span></li><li><b>02</b><span>Uploaded bytes receive a checksum; the system extracts cited facts.</span></li><li><b>03</b><span>Operational time—not upload order—rebuilds the combined current reality.</span></li><li><b>04</b><span>An evidence relationship path shows which safety review is affected.</span></li></ol>
-        </div>
-      </div>
-    </section>
-
-    {error && <div className="error" role="alert">{error}</div>}
-
-    {runId && <>
-      <section className="metrics">
-        <Metric label="Processing result" value={humanize(summary?.runOutcome ?? "PROCESSING")} tone={statusTone(summary?.runOutcome)} />
-        <Metric label="Review result" value={humanize(summary?.finding?.state ?? "NO FINDING")} tone={statusTone(summary?.finding?.state)} />
-        <Metric label="Evidence" value={`${summary?.events.length ?? 0} artifact${summary?.events.length === 1 ? "" : "s"}`} />
-        <Metric label="Human review" value={humanize(summary?.reviewCase?.status ?? "NO CASE")} tone={statusTone(summary?.reviewCase?.status)} />
-      </section>
-
-      <section className="panel configurationPanel">
-        <div className="sectionHeading"><div><p className="eyebrow">Primary decision view</p><h3>Approved before → Current reality</h3></div><span className={`coverage ${statusTone(summary?.configurationSnapshot?.coverage)}`}>{humanizeCoverage(summary?.configurationSnapshot?.coverage ?? "RECONSTRUCTING")}</span></div>
-        <div className="configurationTable">
-          <div className="configurationHead"><span>Operating detail</span><span>Approved before</span><span></span><span>Current reality</span><span>Evidence status</span></div>
-          {configRows.map((row) => <div className="configurationRow" key={row.key}><strong>{row.key.replace(":", " · ")}</strong><span>{row.baseline?.value ?? "Not configured"}</span><i>→</i><span className={row.delta ? "changedValue" : ""}>{row.current?.value ?? "Unknown"}</span><em className={statusTone(row.delta?.coverage)}>{humanizeCoverage(row.delta?.coverage ?? "MATCHES_CURRENT_CONFIGURATION")}</em></div>)}
-          {configRows.length === 0 && <div className="awaiting">No plant setup change was found. A document that only identifies equipment stays informational and creates no safety case.</div>}
-          <div className="configurationRow coverageRow"><strong>Safety review</strong><span>PHA-014</span><i>→</i><span>{humanizeCoverage(summary?.configurationSnapshot?.coverage)}</span><em className={statusTone(summary?.configurationSnapshot?.coverage)}>{summary?.finding?.policyRuleIds.map(explainPolicyRule).join(" · ") || "No policy finding"}</em></div>
-        </div>
-      </section>
-
-      <section className="contentGrid">
-        <article className="panel">
-          <div className="sectionHeading"><div><p className="eyebrow">Submitted evidence</p><h3>Evidence timeline</h3></div></div>
-          <ol className="eventTimeline">{(summary?.events ?? []).map((event, index) => {
-            const artifact = summary?.artifacts.find((item) => item.uri === event.artifactUri);
-            const late = observedOrder.indexOf(event.eventId) !== index;
-            const superseded = summary?.configurationSnapshot?.supersededEventIds.includes(event.eventId);
-            return <li key={event.eventId}><div className="eventTime"><strong>{new Date(event.occurredAt).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})}</strong><span>occurred</span></div><div><strong>{event.sourceSystem}</strong><p>Observed {new Date(event.observedAt).toLocaleTimeString()} · {event.mimeType}</p><div className="miniBadges">{artifact && <span className={artifact.provenance === "BUNDLED_SAMPLE" ? "bundled" : "judge"}>{artifact.provenance === "BUNDLED_SAMPLE" ? "Bundled sample" : "Judge supplied"}</span>}{late && <span>Late arrival</span>}{event.supersedesEventId && <span>Correction</span>}{superseded && <span>Superseded</span>}</div>{artifact && <a href={`/api/v1/artifacts/${artifact.id}/content`} target="_blank" rel="noreferrer">Open source · {artifact.checksum.slice(0, 12)}</a>}</div></li>;
-          })}</ol>
-        </article>
-
-        <article className="panel">
-          <div className="sectionHeading"><div><p className="eyebrow">What the system found</p><h3>Changes and observations</h3></div></div>
-          <div className="factList">{(summary?.changes ?? []).map((change) => <div className="factCard" key={change.changeId}><span>{humanize(change.kind)}</span><strong>{change.assetIds.join(" · ")}</strong><p>{Object.entries(change.before).map(([key, value]) => `${key}: ${value}`).join(", ") || "—"} <i>→</i> {Object.entries(change.after).map(([key, value]) => `${key}: ${value}`).join(", ") || "—"}</p>{change.entityResolutions.map((resolution) => <small key={resolution.rawMention}>{resolution.rawMention} → {resolution.resolvedAssetId ?? "unresolved"} ({humanize(resolution.method)})</small>)}</div>)}{(summary?.observations ?? []).map((observation) => <div className="factCard observation" key={observation.observationId}><span>Informational observation</span><strong>{observation.subjectIds.join(" · ") || "Document metadata"}</strong><p>{observation.summary}</p></div>)}{!summary?.changes.length && !summary?.observations.length && <p className="awaiting">Gemini or the recorded extractor is interpreting the artifact…</p>}</div>
-        </article>
-      </section>
-
-      <section className="contentGrid">
-        <article className="panel graphPanel"><div className="sectionHeading"><div><p className="eyebrow">Evidence relationship path</p><h3>Why the safety review is affected</h3></div></div>{flow.nodes.length ? <><div className="graph"><ReactFlow key={flowKey} nodes={flow.nodes} edges={flow.edges} edgeTypes={dependencyEdgeTypes} fitView fitViewOptions={{padding: 0.14, maxZoom: 1}} nodesConnectable={false} nodesDraggable={false} elementsSelectable={false} proOptions={{hideAttribution: true}}><Background color="#2b454b" gap={18} size={1}/><Controls showInteractive={false}/></ReactFlow></div><p className="graphHint">This path connects the changed equipment to the earlier safety review. Technical detail: live mode stores this relationship in Spanner Graph.</p></> : <p className="awaiting">No evidence relationship path could be established for this input.</p>}</article>
-        <article className="panel findingPanel"><div className="sectionHeading"><div><p className="eyebrow">Review decision</p><h3>{humanize(summary?.finding?.state ?? summary?.runOutcome)}</h3></div>{summary?.finding && <span className={`coverage ${statusTone(summary.finding.state)}`}>{humanize(summary.finding.state)}</span>}</div><p className="explanation">{summary?.finding?.explanation ?? (summary?.runOutcome === "NO_RELEVANT_CHANGE" ? "The artifact was retained, but it did not assert a plant setup change that affects a known safety review. No finding or case was created." : summary?.runOutcome === "MORE_INFORMATION_REQUIRED" ? "The system needs more information before it can connect this change to the known plant setup and safety review." : "Investigation is still running.")}</p>{summary?.finding?.supportingEvidence.map((citation) => <a className="citation" key={`${citation.artifactId}-${citation.location}`} href={`/api/v1/artifacts/${citation.artifactId}/content`} target="_blank" rel="noreferrer"><strong>{citation.location}</strong><span>{citation.excerpt}</span></a>)}{summary?.finding?.missingEvidence.map((item) => <p className="missing" key={item}>{item}</p>)}</article>
-      </section>
-
-      <section className="contentGrid">
-        <article className="panel tracePanel"><div className="sectionHeading"><div><p className="eyebrow">Technical details</p><h3>How this result was processed</h3></div></div><ol className="trace">{(summary?.investigationSteps ?? []).map((step) => <li key={step.id}><span className={step.executor.toLowerCase()}>{step.executor}</span><div><strong>{step.name}</strong><p>{step.detail}</p><small>{step.model ?? "No model"} · {new Date(step.occurredAt).toLocaleTimeString()}</small></div></li>)}{!summary?.investigationSteps.length && <li><div><strong>Waiting for the private worker…</strong></div></li>}</ol></article>
-        <article className="panel casePanel"><div className="sectionHeading"><div><p className="eyebrow">Human control</p><h3>Review case</h3></div>{summary?.reviewCase && <span className={`coverage ${statusTone(summary.reviewCase.status)}`}>{humanize(summary.reviewCase.status)}</span>}</div>{summary?.reviewCase ? <>{["EVIDENCE_REQUESTED", "EVIDENCE_RECEIVED"].includes(summary.reviewCase.status) && <><p className="explanation">Upload untagged engineering evidence. Text, PDF, or document images use the same ingestion path and cannot close the case.</p><textarea disabled={Boolean(caseEvidenceFile)} value={caseEvidence} onChange={(event) => setCaseEvidence(event.target.value)}/><label className="compactDropzone"><input ref={caseFileInput} type="file" accept=".txt,.md,.json,.pdf,.jpg,.jpeg,.png,.webp" onChange={(event) => setCaseEvidenceFile(event.target.files?.[0] ?? null)} /><strong>{caseEvidenceFile?.name ?? "Or attach engineering evidence"}</strong><span>PDF, image, JSON, or text · 4 MB max</span></label><button className="primary full" disabled={busy || (!caseEvidenceFile && !caseEvidence.trim())} onClick={() => void uploadCaseEvidence()}>Upload and recompute</button></>}{summary.reviewCase.status === "AWAITING_HUMAN_APPROVAL" && <><p className="explanation">Evidence coverage is supported. A human must still approve closure.</p><button className="primary full" disabled={busy} onClick={() => void approve()}>Approve case closure</button></>}{summary.reviewCase.status === "CLOSED" && <p className="success">Closed by {summary.reviewCase.approvedBy}.</p>}</> : <p className="awaiting">No case was created. Irrelevant documentary information stays informational rather than becoming a false alert.</p>}</article>
-      </section>
-    </>}
-
-    <footer><span>Shadow MOC is review assistance—not accident prediction or safety certification.</span><span>Expected outcomes never enter runtime images or prompts.</span></footer>
-
-    {showAccess && <div className="modalBackdrop"><div className="accessModal" role="dialog" aria-modal="true" aria-labelledby="access-title"><button className="modalClose" onClick={() => setShowAccess(false)}>×</button><p className="eyebrow">Live processing access</p><h3 id="access-title">Enter the judge access code</h3><p>The Northstar baseline is public. A code is requested only before live Gemini processing to protect upload costs and isolate judge runs.</p><input type="password" autoFocus value={judgeCode} onChange={(event) => setJudgeCode(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void authenticate(); }} placeholder="Judge access code"/><button className="primary full" disabled={busy} onClick={() => void authenticate()}>Unlock Live Evidence Lab</button></div></div>}
+  return <main>
+    <header className="topbar"><div className="brand"><span className="mark">S</span><div><strong>ShiftGuard Fleet</strong><small>Autonomous factory recovery</small></div></div><div className="mode"><i/> Recorded digital twin <span>Google services not claimed</span></div></header>
+    <section className="hero"><div><p className="eyebrow">FORTIFIED ENTERPRISE FLEET · LOCAL PROOF</p><h1>When a process drifts,<br/>the response should not wait.</h1><p>ShiftGuard detects correlated change, delegates investigation, executes only policy-approved simulator actions, and independently verifies whether recovery actually happened.</p></div><div className="trust"><p className="eyebrow">THE TRUST BOUNDARY</p><strong>Agents investigate and plan</strong><span>→</span><strong>Code authorizes and executes</strong><span>→</span><strong>Telemetry proves recovery</strong></div></section>
+    <section className="controls panel"><div><p className="eyebrow">DEMO CONTROL</p><h2>Inject operational conditions—not an answer</h2><p>The agent fleet receives telemetry and persisted history. It never receives the scenario name or expected outcome.</p></div><label>Scenario<select value={controls.scenario} disabled={run?.status === "RUNNING"} onChange={(event) => setControls({...controls, scenario: event.target.value as ScenarioControl["scenario"]})}><option value="COOLING_DEGRADATION">Cooling degradation</option><option value="SENSOR_CONFLICT">Conflicting temperature sensor</option></select></label><label>Drift strength<select value={controls.driftStrength} disabled={run?.status === "RUNNING"} onChange={(event) => setControls({...controls, driftStrength: event.target.value as ScenarioControl["driftStrength"]})}><option>MILD</option><option>NOMINAL</option><option>SEVERE</option></select></label><label>First response<select value={controls.firstResponse} disabled={run?.status === "RUNNING"} onChange={(event) => setControls({...controls, firstResponse: event.target.value as ScenarioControl["firstResponse"]})}><option value="RESISTANT">Insufficient</option><option value="RESPONSIVE">Partially responsive</option></select></label><button disabled={busy || run?.status === "RUNNING"} onClick={() => void start()}>{run ? "Start new run" : "Start autonomous run"}</button></section>
+    {error && <div className="error">{error}</div>}
+    <section className="statusStrip"><div><span>Factory</span><strong>Northstar Components</strong></div><div><span>Autonomy</span><strong className={run?.status === "RUNNING" ? "amber" : "green"}>{run?.status === "RUNNING" ? "Responding" : "Monitoring"}</strong></div><div><span>Incident</span><strong>{incident?.id ?? "None"}</strong></div><div><span>Current stage</span><strong>{outcome}</strong></div><div><span>Recovery attempts</span><strong>{incident?.recoveryAttempts ?? 0} / 2</strong></div></section>
+    <section className="telemetryGrid"><div className="panel topology"><div className="sectionHead"><div><p className="eyebrow">LIVE FACTORY</p><h2>Production topology</h2></div><span className="pulseLabel"><i/> Autonomous monitoring</span></div><div className="lines"><div className="line"><span>LINE A</span><strong>{latest?.lineAThroughput ?? 72}%</strong><div className="machine healthy">M-02<small>Primary Press A</small></div></div><div className="transfer">{incident?.actions.some((action) => action.optionId === "option-shift") ? "18% load transfer →" : "shared production"}</div><div className="line"><span>LINE B</span><strong>{latest?.lineBThroughput ?? 100}%</strong><div className={`machine ${incident && incident.stage !== "RESOLVED" ? "warning" : "healthy"}`}>M-04<small>Primary Press B</small></div></div></div></div><div className="metrics"><Metric label="Coolant pressure" value={latest?.coolantPressure ?? "—"} unit="bar" samples={run?.telemetry ?? []} field="coolantPressure" color="#64e1cf" min={60} max={105}/><Metric label="Outlet temperature" value={latest?.outletTemperature ?? "—"} unit="°C" samples={run?.telemetry ?? []} field="outletTemperature" color="#ffb45e" min={60} max={95}/><Metric label="Motor vibration" value={latest?.vibration ?? "—"} unit="mm/s" samples={run?.telemetry ?? []} field="vibration" color="#ff7272" min={1.5} max={5}/></div></section>
+    <section className="decisionGrid"><article className="panel incidentPanel"><div className="sectionHead"><div><p className="eyebrow">DETERMINISTIC DETECTION</p><h2>{incident ? incident.summary : "Waiting for correlated process drift"}</h2></div>{incident && <div className="deviation"><strong>{incident.processDeviationIndex}</strong><span>Process<br/>deviation index</span></div>}</div>{incident ? <div className="incidentFacts"><div><span>Correlated deviations</span><strong>{incident.correlatedDeviations}</strong></div><div><span>Projected threshold</span><strong>{incident.projectedThresholdMinutes ? `~${incident.projectedThresholdMinutes} simulated min` : "Not projected"}</strong></div><div><span>Affected machine</span><strong>M-04 · Primary Press B</strong></div></div> : <p className="empty">A single red sensor is not enough. Pressure, temperature and vibration must cross the deterministic correlated-drift policy.</p>}</article><article className="panel fleet"><div className="sectionHead"><div><p className="eyebrow">AGENT FLEET</p><h2>Specialists with bounded tools</h2></div><span className="honest">Local manifest · not Agent Registry</span></div><div className="agentList">{agents?.agents.map((agent) => {const execution = [...(run?.executions ?? [])].reverse().find((item) => item.agent === agent.id); return <div className={`agent ${activeAgent === agent.id ? "active" : execution?.status === "COMPLETED" ? "complete" : ""}`} key={agent.id}><span className="agentIcon">{agent.name.split(" ").map((part) => part[0]).join("")}</span><div><strong>{agent.name}<small>v{agent.version}</small></strong><p>{execution?.summary ?? agent.role}</p></div><em>{activeAgent === agent.id ? "WORKING" : execution?.status ?? "IDLE"}</em></div>;})}</div></article></section>
+    <section className="lowerGrid"><article className="panel evidence"><p className="eyebrow">EVIDENCE, NOT PROSE</p><h2>What the investigator established</h2><div className="evidenceList">{incident?.evidence.length ? incident.evidence.map((item) => <div key={item.id}><span className={item.direction.toLowerCase()}>{item.direction}</span><strong>{item.label}</strong><p>{item.value}</p><small>{item.source}</small></div>) : <p className="empty">Evidence appears only after the Process Investigator is delegated.</p>}</div>{incident?.hypotheses.map((hypothesis) => <div className="hypothesis" key={hypothesis.cause}><span>{hypothesis.support}</span><strong>{hypothesis.cause}</strong><small>{hypothesis.supportingEvidenceIds.length} supporting · {hypothesis.contradictingEvidenceIds.length} contradicting</small></div>)}</article><article className="panel recovery"><p className="eyebrow">RECOVERY AND POLICY</p><h2>Options become actions only through code</h2><div className="optionList">{incident?.options.length ? incident.options.map((option) => {const action = incident.actions.find((item) => item.optionId === option.id); return <div key={option.id}><span className={`risk ${option.risk.toLowerCase()}`}>{option.risk}</span><div><strong>{option.label}</strong><p>{option.expectedResponse}</p></div><em className={action?.status === "EXECUTED" ? "executed" : option.policy === "REQUIRES_APPROVAL" ? "approval" : "allowed"}>{action?.status ?? titleCase(option.policy)}</em></div>;}) : <p className="empty">The planner has not proposed a recovery strategy.</p>}</div>{incident?.verifications.map((verification) => <div className={`verification ${verification.result.toLowerCase()}`} key={verification.attempt}><strong>Attempt {verification.attempt}: {verification.result}</strong><p>{verification.summary}</p>{verification.criteria.map((criterion) => <small key={criterion.label}>{criterion.passed ? "✓" : "×"} {criterion.label} · {criterion.detail}</small>)}</div>)}</article><article className="panel audit"><p className="eyebrow">AUTONOMOUS RESPONSE</p><h2>Incident trace</h2><div className="auditList">{maxAudit.length ? maxAudit.map((event) => <div key={event.id}><time>{formatTime(event.timestamp)}</time><i className={event.type.toLowerCase()}/><div><strong>{event.title}</strong><p>{event.detail}</p></div></div>) : <p className="empty">Start a run to watch the backend workflow continue independently of this page.</p>}</div></article></section>
+    <section className="resultGrid"><article className="panel"><p className="eyebrow">OPERATIONAL RESULT</p><h2>{run?.workOrders[0] ? run.workOrders[0].id : "No work order yet"}</h2><p>{run?.workOrders[0]?.summary ?? "Maintenance is coordinated only when the investigation produces a defensible operational need."}</p></article><article className="panel memory"><p className="eyebrow">TRUSTED MEMORY</p><h2>{run?.memories[0] ? "Verified learning promoted" : "Unverified hypotheses stay out"}</h2>{run?.memories[0] ? <><p>{run.memories[0].intervention}</p><small>{run.memories[0].outcome}</small></> : <p>Only an independently verified resolved incident may become institutional memory.</p>}</article><article className="panel cloud"><p className="eyebrow">GOOGLE PLATFORM STATUS</p><h2>Recorded local proof</h2><p>Agent Runtime, Registry, Memory Bank, Identity, Gateway, Model Armor and managed Observability are not claimed until a real approved project passes the deployment gate.</p></article></section>
+    <footer>ShiftGuard controls a synthetic digital twin only. It does not certify equipment or directly control industrial machinery.<span>Agentic where judgment is useful. Deterministic where safety matters.</span></footer>
   </main>;
 }
-
-function Metric({label, value, tone = "neutral"}: {label: string; value: string; tone?: string}) {
-  return <article className="metric"><p>{label}</p><strong className={tone}>{value}</strong></article>;
-}
-
-createRoot(document.getElementById("root")!).render(<App/>);
+createRoot(document.getElementById("root")!).render(<React.StrictMode><App/></React.StrictMode>);

@@ -1,0 +1,15 @@
+{
+  "name": "ShiftGuard Fleet",
+  "description": "An autonomous factory incident-response fleet with deterministic action governance.",
+  "url": "REPLACE_WITH_DEPLOYED_A2A_ENDPOINT",
+  "version": "0.1.0",
+  "capabilities": {"streaming": true, "pushNotifications": false},
+  "skills": [
+    {
+      "id": "factory-incident-recovery",
+      "name": "Factory incident recovery",
+      "description": "Investigates correlated drift, plans bounded recovery, and verifies telemetry response.",
+      "tags": ["industrial-operations", "incident-response", "verification"]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "factoryId": "factory-northstar",
+  "name": "Northstar Components — Belgrade Plant",
+  "baseline": {"coolantPressure": 100, "outletTemperature": 68, "vibration": 2.2},
+  "lines": [
+    {"id": "line-a", "machineId": "M-02", "throughput": 72},
+    {"id": "line-b", "machineId": "M-04", "throughput": 100}
+  ]
+}

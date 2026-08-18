@@ -1,0 +1,228 @@
+import {randomUUID} from "node:crypto";
+import type {
+  ActionRecord, AgentExecution, AuditEvent, DiagnosticHypothesis, EvidenceItem,
+  Factory, Incident, RecoveryOption, ScenarioControl, ScenarioRun, TelemetrySample,
+  VerificationResult
+} from "@shadow-moc/contracts";
+
+export const SHIFTGUARD_FACTORY: Factory = {
+  id: "factory-northstar",
+  name: "Northstar Components — Belgrade Plant",
+  lines: [
+    {id: "line-a", name: "Line A", throughput: 72, machines: [{id: "M-02", name: "Primary Press A", type: "Hydraulic press", status: "HEALTHY"}]},
+    {id: "line-b", name: "Line B", throughput: 100, machines: [{id: "M-04", name: "Primary Press B", type: "Hydraulic press", status: "HEALTHY"}]}
+  ],
+  baselines: {coolantPressure: 100, outletTemperature: 68, vibration: 2.2}
+};
+
+const now = (): string => new Date().toISOString();
+const uid = (prefix: string): string => `${prefix}-${randomUUID()}`;
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+export const calculateProcessDeviation = (sample: TelemetrySample): {index: number; correlated: number} => {
+  const pressure = Math.max(0, (100 - sample.coolantPressure) / 25);
+  const temperature = Math.max(0, (sample.outletTemperature - 68) / 18);
+  const vibration = Math.max(0, (sample.vibration - 2.2) / 2.2);
+  const deviations = [pressure, temperature, vibration];
+  const correlated = deviations.filter((value) => value >= 0.25).length;
+  return {index: Math.min(100, Math.round((pressure * 0.36 + temperature * 0.38 + vibration * 0.26) * 100)), correlated};
+};
+
+export const shouldCreateIncident = (sample: TelemetrySample): boolean => {
+  const result = calculateProcessDeviation(sample);
+  return result.correlated >= 3 && result.index >= 38;
+};
+
+export interface ActionPolicyInput {
+  agent: string;
+  incident: Incident;
+  option: RecoveryOption;
+  idempotencyKey: string;
+  existingKeys: Set<string>;
+  expectedVersion: number;
+  approved?: boolean;
+}
+
+export interface ActionPolicyResult {allowed: boolean; decision: "ALLOWED" | "REQUIRES_APPROVAL" | "FORBIDDEN"; reason: string}
+
+export const evaluateActionPolicy = (input: ActionPolicyInput): ActionPolicyResult => {
+  if (input.agent !== "recovery_planner" && input.agent !== "incident_coordinator") return {allowed: false, decision: "FORBIDDEN", reason: "Agent does not have mutation-request permission."};
+  if (input.existingKeys.has(input.idempotencyKey)) return {allowed: false, decision: "FORBIDDEN", reason: "Duplicate idempotency key."};
+  if (input.incident.version !== input.expectedVersion) return {allowed: false, decision: "FORBIDDEN", reason: "Incident version is stale."};
+  if (!["POLICY_CHECK", "REPLANNING"].includes(input.incident.stage)) return {allowed: false, decision: "FORBIDDEN", reason: `Action is not permitted while incident is ${input.incident.stage}.`};
+  if (input.option.action === "REDUCE_THROUGHPUT" && (input.option.amount ?? 0) > 12) return {allowed: false, decision: "FORBIDDEN", reason: "Throughput reduction exceeds the autonomous envelope."};
+  if (input.option.action === "SHIFT_LOAD" && (input.option.amount ?? 0) > 20) return {allowed: false, decision: "FORBIDDEN", reason: "Load shift exceeds the autonomous envelope."};
+  if (input.option.risk === "HIGH") return input.approved
+    ? {allowed: true, decision: "ALLOWED", reason: "High-risk action has explicit human approval."}
+    : {allowed: false, decision: "REQUIRES_APPROVAL", reason: "High-risk action requires supervisor approval."};
+  return {allowed: true, decision: "ALLOWED", reason: "Action is inside the deterministic simulator envelope."};
+};
+
+export interface ScenarioRepository {
+  create(controls: ScenarioControl): Promise<ScenarioRun>;
+  get(runId: string): Promise<ScenarioRun | null>;
+  save(run: ScenarioRun): Promise<void>;
+  reset(runId: string): Promise<ScenarioRun | null>;
+}
+
+export type RunListener = (run: ScenarioRun) => void;
+
+export class InMemoryScenarioRepository implements ScenarioRepository {
+  private readonly runs = new Map<string, ScenarioRun>();
+  private readonly listeners = new Map<string, Set<RunListener>>();
+  public async create(controls: ScenarioControl): Promise<ScenarioRun> {
+    const timestamp = now();
+    const run: ScenarioRun = {id: uid("run"), status: "READY", mode: "RECORDED", controls, createdAt: timestamp, updatedAt: timestamp, telemetry: [], incident: null, executions: [], audit: [], workOrders: [], memories: []};
+    this.runs.set(run.id, structuredClone(run));
+    return structuredClone(run);
+  }
+  public async get(runId: string): Promise<ScenarioRun | null> {const run = this.runs.get(runId); return run ? structuredClone(run) : null;}
+  public async save(run: ScenarioRun): Promise<void> {
+    run.updatedAt = now();
+    this.runs.set(run.id, structuredClone(run));
+    for (const listener of this.listeners.get(run.id) ?? []) listener(structuredClone(run));
+  }
+  public async reset(runId: string): Promise<ScenarioRun | null> {
+    const current = this.runs.get(runId); if (!current) return null;
+    const reset: ScenarioRun = {...current, status: "READY", updatedAt: now(), telemetry: [], incident: null, executions: [], audit: [], workOrders: [], memories: []};
+    await this.save(reset); return structuredClone(reset);
+  }
+  public subscribe(runId: string, listener: RunListener): () => void {
+    const listeners = this.listeners.get(runId) ?? new Set<RunListener>(); listeners.add(listener); this.listeners.set(runId, listeners);
+    return () => listeners.delete(listener);
+  }
+}
+
+const pushAudit = (run: ScenarioRun, type: AuditEvent["type"], title: string, detail: string): void => {
+  run.audit.push({id: uid("audit"), type, title, detail, timestamp: now()});
+};
+
+const executeAgent = async (run: ScenarioRun, repository: ScenarioRepository, agent: AgentExecution["agent"], label: string, summary: string, delay: number): Promise<void> => {
+  const execution: AgentExecution = {id: uid("exec"), agent, label, status: "RUNNING", summary: "Working from persisted incident evidence…", executor: agent === "deterministic_policy" ? "DETERMINISTIC" : "RECORDED", startedAt: now()};
+  run.executions.push(execution); pushAudit(run, agent === "deterministic_policy" ? "POLICY" : "AGENT", `${label} started`, execution.summary); await repository.save(run);
+  await sleep(delay); execution.status = "COMPLETED"; execution.summary = summary; execution.completedAt = now(); pushAudit(run, agent === "deterministic_policy" ? "POLICY" : "AGENT", `${label} completed`, summary); await repository.save(run);
+};
+
+const sample = (index: number, controls: ScenarioControl, phase: "NORMAL" | "DRIFT" | "FIRST_ACTION" | "RECOVERY"): TelemetrySample => {
+  const severity = controls.driftStrength === "MILD" ? 0.78 : controls.driftStrength === "SEVERE" ? 1.2 : 1;
+  const timestamp = now();
+  if (phase === "NORMAL") return {timestamp, coolantPressure: 100 - index * 0.3, outletTemperature: 68 + index * 0.15, secondaryTemperature: 68 + index * 0.12, vibration: 2.2 + index * 0.02, lineAThroughput: 72, lineBThroughput: 100};
+  if (phase === "FIRST_ACTION") return {timestamp, coolantPressure: controls.firstResponse === "RESPONSIVE" ? 84 : 73, outletTemperature: controls.firstResponse === "RESPONSIVE" ? 78 : 85, secondaryTemperature: controls.firstResponse === "RESPONSIVE" ? 77 : 84, vibration: controls.firstResponse === "RESPONSIVE" ? 3.1 : 4.1, lineAThroughput: 72, lineBThroughput: 92};
+  if (phase === "RECOVERY") return {timestamp, coolantPressure: 91, outletTemperature: 72, secondaryTemperature: 71.5, vibration: 2.6, lineAThroughput: 90, lineBThroughput: 74};
+  return {timestamp, coolantPressure: Math.round((100 - (8 + index * 6) * severity) * 10) / 10, outletTemperature: Math.round((68 + (2 + index * 3.4) * severity) * 10) / 10, secondaryTemperature: Math.round((68 + (1.8 + index * 3.2) * severity) * 10) / 10, vibration: Math.round((2.2 + (0.25 + index * 0.42) * severity) * 100) / 100, lineAThroughput: 72, lineBThroughput: 100};
+};
+
+const makeIncident = (latest: TelemetrySample): Incident => {
+  const deviation = calculateProcessDeviation(latest);
+  return {id: `INC-${String(Math.floor(Math.random() * 900) + 100)}`, machineId: "M-04", stage: "DETECTED", detectedAt: now(), updatedAt: now(), version: 0, processDeviationIndex: deviation.index, correlatedDeviations: deviation.correlated, projectedThresholdMinutes: 34, summary: "Correlated cooling-pressure, outlet-temperature and vibration drift detected on Primary Press B.", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], actions: [], verifications: [], assignedAgents: []};
+};
+
+const investigationEvidence = (latest: TelemetrySample): EvidenceItem[] => [
+  {id: "ev-pressure", label: "Coolant pressure", value: `${latest.coolantPressure} bar — below 100 bar baseline`, direction: "SUPPORTS", source: "M-04 telemetry"},
+  {id: "ev-temperature", label: "Outlet temperature", value: `${latest.outletTemperature}°C — rising with pressure loss`, direction: "SUPPORTS", source: "M-04 telemetry"},
+  {id: "ev-vibration", label: "Motor vibration", value: `${latest.vibration} mm/s — correlated upward drift`, direction: "SUPPORTS", source: "M-04 telemetry"},
+  {id: "ev-history", label: "Verified incident INC-081", value: "Similar pressure/temperature pattern recovered after load transfer", direction: "CONTEXT", source: "Recorded verified memory"}
+];
+
+const recoveryOptions = (): RecoveryOption[] => [
+  {id: "option-throughput", label: "Reduce Line B throughput by 8%", action: "REDUCE_THROUGHPUT", amount: 8, risk: "LOW", expectedResponse: "Lower heat input while preserving production", policy: "ALLOWED"},
+  {id: "option-shift", label: "Shift 18% load to Line A", action: "SHIFT_LOAD", amount: 18, risk: "LOW", expectedResponse: "Reduce M-04 duty cycle and restore coolant margin", policy: "ALLOWED"},
+  {id: "option-shutdown", label: "Controlled shutdown of M-04", action: "CONTROLLED_SHUTDOWN", risk: "HIGH", expectedResponse: "Stop process heat generation", policy: "REQUIRES_APPROVAL"}
+];
+
+export class ShiftGuardOrchestrator {
+  private readonly active = new Set<string>();
+  private readonly actionKeys = new Set<string>();
+  public constructor(private readonly repository: ScenarioRepository, private readonly tickMs = 280) {}
+
+  public async start(runId: string): Promise<void> {
+    if (this.active.has(runId)) return;
+    const run = await this.repository.get(runId); if (!run || run.status !== "READY") throw new Error("Scenario run is not ready.");
+    this.active.add(runId); run.status = "RUNNING"; pushAudit(run, "TELEMETRY", "Autonomous monitoring started", "The simulator is publishing operational measurements. No chat prompt started this workflow."); await this.repository.save(run);
+    void this.execute(run).finally(() => this.active.delete(runId));
+  }
+
+  private async addTelemetry(run: ScenarioRun, value: TelemetrySample, detail: string): Promise<void> {
+    run.telemetry.push(value); if (run.telemetry.length > 40) run.telemetry.shift(); pushAudit(run, "TELEMETRY", "Telemetry received", detail); await this.repository.save(run); await sleep(this.tickMs);
+  }
+
+  private async execute(run: ScenarioRun): Promise<void> {
+    try {
+      for (let index = 0; index < 4; index += 1) await this.addTelemetry(run, sample(index, run.controls, "NORMAL"), "M-04 remains inside its operating baseline.");
+      if (run.controls.scenario === "SENSOR_CONFLICT") return await this.executeSensorConflict(run);
+      for (let index = 0; index < 4; index += 1) {
+        const current = sample(index, run.controls, "DRIFT"); await this.addTelemetry(run, current, "Raw simulator measurements changed; the detector has not received a scenario label.");
+        if (!run.incident && shouldCreateIncident(current)) {
+          run.incident = makeIncident(current); pushAudit(run, "INCIDENT", `${run.incident.id} created`, run.incident.summary); await this.repository.save(run); break;
+        }
+      }
+      if (!run.incident) {run.status = "COMPLETED"; pushAudit(run, "INCIDENT", "No incident created", "Drift remained below the deterministic correlated-deviation threshold."); return await this.repository.save(run);}
+      const incident = run.incident;
+      incident.stage = "TRIAGING"; incident.version += 1; incident.assignedAgents = ["incident_coordinator"];
+      await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "Correlated evidence warrants specialist process investigation.", this.tickMs * 2);
+      incident.stage = "INVESTIGATING"; incident.version += 1; incident.assignedAgents.push("process_investigator");
+      await executeAgent(run, this.repository, "process_investigator", "Process Investigator", "Cooling degradation is supported by three correlated signals and one similar verified incident.", this.tickMs * 2);
+      incident.evidence = investigationEvidence(run.telemetry.at(-1)!);
+      incident.hypotheses = [
+        {cause: "Cooling-loop degradation", support: "SUPPORTED", supportingEvidenceIds: ["ev-pressure", "ev-temperature", "ev-vibration", "ev-history"], contradictingEvidenceIds: []},
+        {cause: "Faulty temperature sensor", support: "PLAUSIBLE", supportingEvidenceIds: [], contradictingEvidenceIds: ["ev-pressure", "ev-vibration"]}
+      ];
+      incident.stage = "PLANNING"; incident.version += 1; incident.assignedAgents.push("recovery_planner");
+      await executeAgent(run, this.repository, "recovery_planner", "Recovery Planner", "Compared throughput reduction, load transfer and controlled shutdown.", this.tickMs * 2);
+      incident.options = recoveryOptions();
+      await this.applyOption(run, incident.options[0]!, 1);
+      await this.addTelemetry(run, sample(0, run.controls, "FIRST_ACTION"), "Telemetry after the first intervention remains outside the recovery envelope.");
+      incident.stage = "VERIFYING"; incident.version += 1; incident.assignedAgents.push("verification_agent");
+      await executeAgent(run, this.repository, "verification_agent", "Verification Agent", "Recovery rejected: temperature and pressure remain outside the deterministic recovery envelope.", this.tickMs * 2);
+      const failed: VerificationResult = {attempt: 1, result: "FAILED", summary: "Throughput reduction did not restore the cooling margin.", checkedAt: now(), criteria: [{label: "Coolant pressure ≥ 86 bar", passed: false, detail: `${run.telemetry.at(-1)!.coolantPressure} bar`}, {label: "Outlet temperature ≤ 78°C", passed: false, detail: `${run.telemetry.at(-1)!.outletTemperature}°C`}]};
+      incident.verifications.push(failed); pushAudit(run, "VERIFICATION", "First intervention failed", failed.summary);
+      incident.stage = "REPLANNING"; incident.version += 1; await this.repository.save(run);
+      await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "Verification failed. Delegating a bounded second recovery plan.", this.tickMs * 2);
+      await executeAgent(run, this.repository, "recovery_planner", "Recovery Planner", "Selected an 18% load transfer to Line A after the first action failed.", this.tickMs * 2);
+      await this.applyOption(run, incident.options[1]!, 2);
+      await this.addTelemetry(run, sample(0, run.controls, "RECOVERY"), "The second action changed production load and subsequent telemetry responded.");
+      incident.stage = "VERIFYING"; incident.version += 1;
+      await executeAgent(run, this.repository, "verification_agent", "Verification Agent", "Recovery verified against pressure, temperature and vibration criteria.", this.tickMs * 2);
+      const recovered: VerificationResult = {attempt: 2, result: "RECOVERED", summary: "Pressure stabilized, temperature returned toward baseline and vibration improved.", checkedAt: now(), criteria: [{label: "Coolant pressure ≥ 86 bar", passed: true, detail: "91 bar"}, {label: "Outlet temperature ≤ 78°C", passed: true, detail: "72°C"}, {label: "Vibration ≤ 3.0 mm/s", passed: true, detail: "2.6 mm/s"}]};
+      incident.verifications.push(recovered); incident.stage = "RECOVERED"; incident.version += 1; pushAudit(run, "VERIFICATION", "Recovery verified", recovered.summary);
+      const workOrder = {id: `WO-${Math.floor(Math.random() * 9000 + 1000)}`, kind: "Cooling-loop inspection", priority: "HIGH", status: "OPEN", summary: "Inspect M-04 coolant pump, path and pressure regulation after verified operational recovery."};
+      run.workOrders.push(workOrder); incident.workOrderId = workOrder.id; pushAudit(run, "WORK_ORDER", `${workOrder.id} created`, workOrder.summary);
+      incident.stage = "RESOLVED"; incident.version += 1;
+      const memory = {id: uid("memory"), status: "VERIFIED" as const, cause: "Cooling-loop degradation supported by correlated telemetry", intervention: "8% throughput reduction failed; 18% load transfer succeeded", outcome: "Recovery verified before memory promotion"};
+      run.memories.push(memory); incident.memoryId = memory.id; pushAudit(run, "MEMORY", "Verified incident memory promoted", "Only the independently verified resolution was promoted; hypotheses were not stored as facts.");
+      run.status = "COMPLETED"; await this.repository.save(run);
+    } catch (error) {
+      run.status = "FAILED"; if (run.incident) run.incident.stage = "FAILED"; pushAudit(run, "INCIDENT", "Workflow failed", error instanceof Error ? error.message : "Unknown workflow failure"); await this.repository.save(run);
+    }
+  }
+
+  private async applyOption(run: ScenarioRun, option: RecoveryOption, attempt: number): Promise<void> {
+    const incident = run.incident!; incident.stage = attempt === 1 ? "POLICY_CHECK" : "REPLANNING"; incident.version += 1;
+    const idempotencyKey = `${incident.id}:${option.id}:${attempt}`;
+    await executeAgent(run, this.repository, "deterministic_policy", "Deterministic action policy", `Checking ${option.label} against identity, state, envelope, risk and idempotency constraints.`, this.tickMs);
+    const policy = evaluateActionPolicy({agent: "recovery_planner", incident, option, idempotencyKey, existingKeys: this.actionKeys, expectedVersion: incident.version});
+    const action: ActionRecord = {id: uid("action"), optionId: option.id, label: option.label, requestedBy: "recovery_planner", risk: option.risk, policy: policy.decision, status: policy.allowed ? "EXECUTED" : "REJECTED", idempotencyKey, createdAt: now(), ...(policy.allowed ? {executedAt: now(), rollback: {lineAThroughput: 72, lineBThroughput: attempt === 1 ? 100 : 92}} : {})};
+    incident.actions.push(action); pushAudit(run, "POLICY", policy.allowed ? "Action authorized" : "Action blocked", policy.reason);
+    if (!policy.allowed) throw new Error(policy.reason);
+    this.actionKeys.add(idempotencyKey); incident.recoveryAttempts += 1; incident.stage = "EXECUTING"; incident.version += 1; pushAudit(run, "ACTION", option.label, "Validated tool changed the synthetic digital twin; no real equipment was controlled."); await this.repository.save(run); await sleep(this.tickMs);
+  }
+
+  private async executeSensorConflict(run: ScenarioRun): Promise<void> {
+    const conflict: TelemetrySample = {timestamp: now(), coolantPressure: 99, outletTemperature: 93, secondaryTemperature: 69, vibration: 2.25, lineAThroughput: 72, lineBThroughput: 100};
+    await this.addTelemetry(run, conflict, "Primary temperature disagrees with pressure, vibration and the secondary temperature sensor.");
+    const incident = makeIncident(conflict); incident.summary = "Conflicting temperature evidence requires investigation without production intervention."; incident.processDeviationIndex = calculateProcessDeviation(conflict).index; incident.correlatedDeviations = 1; run.incident = incident; pushAudit(run, "INCIDENT", `${incident.id} created`, incident.summary); await this.repository.save(run);
+    incident.stage = "TRIAGING"; incident.assignedAgents = ["incident_coordinator"]; incident.version += 1;
+    await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "One abnormal sensor conflicts with the surrounding process state; investigation only.", this.tickMs * 2);
+    incident.stage = "INVESTIGATING"; incident.assignedAgents.push("process_investigator"); incident.version += 1;
+    await executeAgent(run, this.repository, "process_investigator", "Process Investigator", "Evidence is conflicted. Production intervention is not justified.", this.tickMs * 2);
+    incident.evidence = [
+      {id: "ev-primary-temp", label: "Primary temperature", value: "93°C", direction: "SUPPORTS", source: "Primary temperature sensor"},
+      {id: "ev-secondary-temp", label: "Secondary temperature", value: "69°C", direction: "CONTRADICTS", source: "Independent temperature sensor"},
+      {id: "ev-normal-process", label: "Surrounding process", value: "Pressure and vibration remain normal", direction: "CONTRADICTS", source: "M-04 telemetry"}
+    ];
+    const hypothesis: DiagnosticHypothesis = {cause: "Faulty primary temperature sensor", support: "CONFLICTED", supportingEvidenceIds: ["ev-primary-temp"], contradictingEvidenceIds: ["ev-secondary-temp", "ev-normal-process"]}; incident.hypotheses = [hypothesis];
+    const workOrder = {id: `WO-${Math.floor(Math.random() * 9000 + 1000)}`, kind: "Sensor calibration", priority: "MEDIUM", status: "OPEN", summary: "Inspect and calibrate the M-04 primary outlet-temperature sensor. No production action was executed."};
+    run.workOrders.push(workOrder); incident.workOrderId = workOrder.id; pushAudit(run, "WORK_ORDER", `${workOrder.id} created without production intervention`, workOrder.summary);
+    incident.stage = "RESOLVED"; incident.version += 1; run.status = "COMPLETED"; await this.repository.save(run);
+  }
+}

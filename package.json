@@ -2,7 +2,7 @@
   "name": "shadow-moc",
   "private": true,
   "version": "0.1.0",
-  "description": "Evidence-expiry detection for operational changes.",
+  "description": "Autonomous factory incident response with deterministic action governance.",
   "type": "module",
   "packageManager": "npm@11.8.0",
   "engines": {

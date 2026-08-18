@@ -3,6 +3,8 @@ import {PubSub, type Topic} from "@google-cloud/pubsub";
 import {Spanner} from "@google-cloud/spanner";
 import {ModelArmorClient} from "@google-cloud/modelarmor";
 import {randomUUID} from "node:crypto";
+
+export * from "./shiftguard.js";
 import type {
   Artifact,
   ConfigurationSnapshot,

@@ -1,9 +1,9 @@
 services:
-  shadow-moc:
+  shiftguard:
     build:
       context: .
     ports:
       - "3000:3000"
     environment:
       PORT: 3000
-      SHADOW_MOC_MODE: recorded
+      SHIFTGUARD_MODE: recorded
