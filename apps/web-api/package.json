@@ -1,0 +1,28 @@
+{
+  "name": "@shadow-moc/web-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --import tsx src/server.ts",
+    "dev:ui": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "start": "node --import tsx src/server.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.2",
+    "@fastify/cors": "^11.1.0",
+    "@fastify/multipart": "^9.4.0",
+    "@fastify/rate-limit": "^10.3.0",
+    "@shadow-moc/contracts": "*",
+    "@shadow-moc/domain": "*",
+    "@shadow-moc/google": "*",
+    "@shadow-moc/local": "*",
+    "@shadow-moc/worker": "*",
+    "@xyflow/react": "^12.11.3",
+    "fastify": "^5.2.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^3.24.1"
+  }
+}

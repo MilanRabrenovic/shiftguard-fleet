@@ -1,0 +1,16 @@
+{
+  "name": "@shadow-moc/google",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@google-cloud/modelarmor": "^0.8.0",
+    "@google-cloud/pubsub": "^5.0.0",
+    "@google-cloud/spanner": "^8.0.0",
+    "@google-cloud/storage": "^7.16.0",
+    "@google/adk": "^1.6.0",
+    "@shadow-moc/contracts": "*",
+    "@shadow-moc/domain": "*"
+  }
+}

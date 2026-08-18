@@ -1,0 +1,14 @@
+[
+  {"id":"critical-compound-01","class":"critical","expectedState":"CRITICAL_EVIDENCE_GAP"},
+  {"id":"critical-compound-02","class":"critical","expectedState":"CRITICAL_EVIDENCE_GAP"},
+  {"id":"critical-compound-03","class":"critical","expectedState":"CRITICAL_EVIDENCE_GAP"},
+  {"id":"critical-compound-04","class":"critical","expectedState":"CRITICAL_EVIDENCE_GAP"},
+  {"id":"benign-covered-01","class":"benign","expectedState":"SUPPORTED"},
+  {"id":"benign-covered-02","class":"benign","expectedState":"SUPPORTED"},
+  {"id":"benign-covered-03","class":"benign","expectedState":"SUPPORTED"},
+  {"id":"benign-covered-04","class":"benign","expectedState":"SUPPORTED"},
+  {"id":"ambiguous-01","class":"ambiguous","expectedState":"UNDETERMINED"},
+  {"id":"ambiguous-02","class":"ambiguous","expectedState":"UNDETERMINED"},
+  {"id":"ambiguous-03","class":"ambiguous","expectedState":"UNDETERMINED"},
+  {"id":"ambiguous-04","class":"ambiguous","expectedState":"UNDETERMINED"}
+]

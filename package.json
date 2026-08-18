@@ -1,0 +1,44 @@
+{
+  "name": "shadow-moc",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Evidence-expiry detection for operational changes.",
+  "type": "module",
+  "packageManager": "npm@11.8.0",
+  "engines": {
+    "node": ">=24.13.0",
+    "npm": ">=11.8.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @shadow-moc/web-api",
+    "dev:worker": "npm run dev -w @shadow-moc/worker",
+    "demo": "npm run build && npm run start",
+    "dev:live": "SHADOW_MOC_MODE=live npm run dev -w @shadow-moc/web-api",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:watch": "vitest",
+    "evals": "node --import tsx scripts/evaluate.ts",
+    "verify": "npm run typecheck && npm run test && npm run build",
+    "doctor": "node scripts/doctor.mjs",
+    "bootstrap:gcp": "node scripts/bootstrap-gcp.mjs",
+    "seed:gcp": "node scripts/seed-gcp.mjs",
+    "start": "npm run start -w @shadow-moc/web-api"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.6",
+    "vitest": "^4.0.15"
+  }
+}

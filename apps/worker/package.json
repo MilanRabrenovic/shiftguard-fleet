@@ -1,0 +1,17 @@
+{
+  "name": "@shadow-moc/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "start": "node --import tsx src/server.ts",
+    "dev": "node --watch --import tsx src/server.ts"
+  },
+  "dependencies": {
+    "@shadow-moc/contracts": "*",
+    "@shadow-moc/domain": "*",
+    "@shadow-moc/google": "*",
+    "fastify": "^5.2.1"
+  }
+}

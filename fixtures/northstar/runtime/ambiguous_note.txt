@@ -1,0 +1,3 @@
+Line 3 maintenance note:
+
+A temporary component was fitted during shift change. The work order does not contain a verified equipment tag or a control-loop identifier.

@@ -1,0 +1,11 @@
+{
+  "name": "@shadow-moc/local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@shadow-moc/contracts": "*",
+    "@shadow-moc/domain": "*"
+  }
+}
