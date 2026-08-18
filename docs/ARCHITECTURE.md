@@ -33,6 +33,14 @@ Recorded mode uses `InMemoryScenarioRepository`, the same deterministic simulato
 
 Live mode must use the Python ADK fleet and managed services without a recorded fallback. Missing configuration fails closed.
 
+## Governed Operations boundary
+
+The private Operations service exposes four narrow tool endpoints: incident evidence, non-mutating intervention simulation, policy-gated action requests and deterministic verification windows. The Agent Runtime service account must pass Cloud Run IAM before a request reaches the application. The application then enforces the declared specialist role, incident/run ownership, expected incident version, action envelope, risk, idempotency and recovery-attempt limit.
+
+An authorized action appends a new telemetry sample produced by the deterministic digital-twin action model. The first throughput reduction changes load but remains outside the recovery envelope; the later bounded load shift changes both production allocation and measured process telemetry. The Verifier reads those measurements and cannot manufacture a recovery result.
+
+The current source is intentionally not wired to a guessed Agent Runtime endpoint. Phase 0 must first prove the real regional Runtime/Gateway invocation contract, then connect this boundary without a fallback.
+
 ## Agent topology
 
 - **Coordinator:** routing, retries, two-attempt bound and escalation; no simulator mutation.
@@ -55,3 +63,5 @@ Recorded mode stores a clearly labelled local verified-memory record. Live mode 
 ## Fleet compliance
 
 Cloud Run/IAM/Firestore fallbacks may preserve functionality but do not satisfy the named managed-service requirements. Submission claims are gated on real Runtime, Registry, Memory Bank, Identity, Gateway, Model Armor and Observability proof.
+
+The ShiftGuard Terraform directory provisions only known application infrastructure and deliberately excludes the managed Agent Platform resources until Phase 0 feasibility is proven. It has no dependency on the legacy Spanner instance.

@@ -18,38 +18,38 @@ MODEL = os.getenv("SHIFTGUARD_GEMINI_MODEL", "gemini-3.6-flash")
 TOOL_GATEWAY = os.getenv("SHIFTGUARD_TOOL_GATEWAY_URL", "").rstrip("/")
 
 
-def _gateway(path: str, payload: dict[str, Any]) -> dict[str, Any]:
+def _gateway(path: str, payload: dict[str, Any], agent: str) -> dict[str, Any]:
     """Call the governed private tool gateway; fail closed when unconfigured."""
     if not TOOL_GATEWAY:
         raise RuntimeError("SHIFTGUARD_TOOL_GATEWAY_URL is required; no recorded fallback is allowed.")
     request = urllib.request.Request(
         f"{TOOL_GATEWAY}{path}",
         data=json.dumps(payload).encode("utf-8"),
-        headers={"content-type": "application/json"},
+        headers={"content-type": "application/json", "x-shiftguard-agent": agent},
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=15) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
-def get_incident_evidence(incident_id: str) -> dict[str, Any]:
+def get_incident_evidence(run_id: str, incident_id: str) -> dict[str, Any]:
     """Read telemetry, baselines, changes, history and verified memories for an incident."""
-    return _gateway("/internal/tools/get-incident-evidence", {"incidentId": incident_id})
+    return _gateway("/internal/tools/get-incident-evidence", {"runId": run_id, "incidentId": incident_id}, "process_investigator")
 
 
-def simulate_intervention(incident_id: str, action: str, amount: float | None = None) -> dict[str, Any]:
+def simulate_intervention(run_id: str, incident_id: str, action: str, amount: float | None = None) -> dict[str, Any]:
     """Simulate a recovery option without mutating the digital twin."""
-    return _gateway("/internal/tools/simulate-intervention", {"incidentId": incident_id, "action": action, "amount": amount})
+    return _gateway("/internal/tools/simulate-intervention", {"runId": run_id, "incidentId": incident_id, "action": action, "amount": amount}, "recovery_planner")
 
 
-def request_policy_action(incident_id: str, action: str, amount: float | None, idempotency_key: str, expected_version: int) -> dict[str, Any]:
+def request_policy_action(run_id: str, incident_id: str, action: str, amount: float | None, idempotency_key: str, expected_version: int) -> dict[str, Any]:
     """Request a mutation through deterministic identity, state, envelope and policy checks."""
-    return _gateway("/internal/tools/request-action", {"incidentId": incident_id, "action": action, "amount": amount, "idempotencyKey": idempotency_key, "expectedVersion": expected_version})
+    return _gateway("/internal/tools/request-action", {"runId": run_id, "incidentId": incident_id, "action": action, "amount": amount, "idempotencyKey": idempotency_key, "expectedVersion": expected_version}, "recovery_planner")
 
 
-def get_verification_window(incident_id: str, attempt: int) -> dict[str, Any]:
+def get_verification_window(run_id: str, incident_id: str, attempt: int) -> dict[str, Any]:
     """Read post-action telemetry and deterministic recovery-envelope calculations."""
-    return _gateway("/internal/tools/get-verification-window", {"incidentId": incident_id, "attempt": attempt})
+    return _gateway("/internal/tools/get-verification-window", {"runId": run_id, "incidentId": incident_id, "attempt": attempt}, "verification_agent")
 
 
 model = Gemini(model=MODEL, retry_options=types.HttpRetryOptions(attempts=3))

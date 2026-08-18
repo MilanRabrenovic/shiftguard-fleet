@@ -1,7 +1,7 @@
 # ShiftGuard Fleet — Project State
 
 **Last updated:** 2026-08-18
-**Current phase:** Local P0 vertical slice implemented and verified. Managed Google deployment remains blocked and unverified.
+**Current phase:** Local P0 vertical slice and live-boundary source implemented and verified. Managed Google deployment remains blocked and unverified.
 
 ## What works
 
@@ -17,6 +17,9 @@
 - Responsive operations command center with honest recorded/managed-service labels.
 - Python ADK 2.x fleet source with specialist tool separation and fail-closed live gateway configuration.
 - Firestore, Pub/Sub and Cloud Tasks adapter source.
+- Private Operations service with per-role tool scopes, stale-version/idempotency policy checks, deterministic digital-twin mutation and independent recovery-envelope reads.
+- Isolated ShiftGuard Terraform for Firestore, Pub/Sub, Cloud Tasks, IAM and two Cloud Run services. It cannot touch the legacy Spanner instance and has an explicit apply guard.
+- Read-only Agent Platform environment/region preflight.
 - Poisoned-maintenance Model Armor fixture.
 
 ## Verification record
@@ -24,15 +27,16 @@
 Verified locally on 2026-08-18:
 
 ```text
-npm run typecheck  passed
-npm test           57/57 passed
-npm run build      passed
-npm run test:e2e   1/1 passed in Google Chrome
+Node 24.19.0 npm run verify  passed
+npm test                    59/59 passed
+npm run test:e2e            1/1 passed in Google Chrome
+Python ADK import smoke      passed (`shiftguard_incident_coordinator`, ADK App)
+Terraform fmt/validate       passed with HashiCorp Google provider 7.44.0
 ```
 
-The suite includes four deterministic policy tests, the hero/abstention domain flows, and ten consecutive local hero runs across two drift strengths and both first-response controls. Those runs also assert that scenario identity and expected-outcome metadata never enter agent execution or audit text. The browser test proves the visible failed-first-action → verified-second-action → memory journey.
+The suite includes deterministic detector, policy, attempt-limit and simulator-action tests, the hero/abstention domain flows, and ten consecutive local hero runs across two drift strengths and both first-response controls. Those runs also assert that scenario identity and expected-outcome metadata never enter agent execution or audit text. The browser test proves the visible failed-first-action → verified-second-action → memory journey.
 
-The host Node version remains 20.19.5 and produces engine warnings; release verification must be rerun under the pinned Node 24 runtime.
+The system shell still resolves Node 20.19.5. Verification was therefore run with the bundled Node 24.19.0 runtime explicitly prepended to `PATH`. That runtime satisfies the repository's Node requirement.
 
 ## Not complete or verified
 
@@ -43,8 +47,8 @@ The host Node version remains 20.19.5 and produces engine warnings; release veri
 - No Agent Identity or Agent Gateway enforcement.
 - No real Model Armor poisoned-document test.
 - No managed Agent Observability trace.
-- Firestore/Pub/Sub/Cloud Tasks adapters are not integrated into a deployed live topology.
-- Terraform still represents the pre-pivot Shadow MOC deployment and must not be applied for ShiftGuard.
+- Firestore/Pub/Sub/Cloud Tasks and the Operations service are not integrated into a deployed live topology.
+- The ShiftGuard Terraform is validated but unplanned and unapplied. Agent Platform resources are intentionally absent until Phase 0 resolves their supported APIs and regions.
 - Ten hosted hero runs and two hosted control variations have not run.
 
 Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The category remains provisional until every required managed capability is demonstrated.
@@ -55,8 +59,8 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 2. Freeze compatible Agent Platform, Vertex, Registry, Gateway and Firestore locations.
 3. Deploy a minimal Python ADK probe and verify Runtime, Registry and trace visibility.
 4. Decide the honest Registry topology.
-5. Replace/refactor Terraform for ShiftGuard without touching `shadow-moc-free`.
-6. Connect the private Operations tool gateway and Firestore state to Agent Runtime.
+5. Plan/apply the isolated ShiftGuard Terraform after explicit project approval; do not touch `shadow-moc-free`.
+6. Deploy and connect the private Operations tool gateway and Firestore state to Agent Runtime.
 7. Prove Memory Bank, Identity, Gateway, Model Armor and Observability.
 8. Run the hosted release gates before additional features.
 
@@ -64,3 +68,5 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 
 - **2026-08-18 — Pivot baseline:** Committed and tagged the complete Shadow MOC implementation as `shadow-moc-baseline`; created `codex/shiftguard-fleet`.
 - **2026-08-18 — Local ShiftGuard vertical slice:** Added factory/incident contracts, causal simulator, detector, action policy, asynchronous four-role recorded workflow, hero and abstention scenarios, SSE API, command-center UI, Python ADK source, Google storage/scheduling adapters, security fixture, tests and pivot documentation. No cloud mutation occurred.
+- **2026-08-18 — Live-boundary hardening:** Installed and import-tested the Python ADK fleet in an isolated temporary environment; added the private Operations tool gateway, measurable deterministic simulator mutations, read-only platform preflight and isolated guarded ShiftGuard Terraform. Verified under Node 24 and validated Terraform without planning, applying or mutating cloud state.
+- **2026-08-18 — Browser reliability fix:** Removed an invalid empty JSON content-type from bodyless POST requests and isolated Playwright on port 3100 with a fresh production build, eliminating false reuse of a developer server. The complete browser journey passes again.

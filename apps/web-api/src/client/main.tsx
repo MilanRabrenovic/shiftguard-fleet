@@ -6,7 +6,9 @@ import "./styles.css";
 type AgentManifest = {agents: Array<{id: string; name: string; version: string; role: string; tools: string[]}>; registry: {kind: string; managedGoogleRegistry: boolean; note: string}};
 
 const post = async <T,>(url: string, body?: unknown): Promise<T> => {
-  const response = await fetch(url, {method: "POST", headers: {"content-type": "application/json"}, body: body === undefined ? undefined : JSON.stringify(body)});
+  const response = await fetch(url, body === undefined
+    ? {method: "POST"}
+    : {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)});
   if (!response.ok) throw new Error((await response.json() as {error?: string}).error ?? `HTTP ${response.status}`);
   return response.json() as Promise<T>;
 };

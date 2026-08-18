@@ -1,0 +1,10 @@
+FROM node:24.14.0-bookworm-slim
+WORKDIR /app
+COPY package.json package-lock.json* ./
+COPY apps ./apps
+COPY packages ./packages
+COPY tsconfig.json ./
+RUN npm ci --ignore-scripts
+ENV NODE_ENV=production
+EXPOSE 8080
+CMD ["npm", "run", "start", "-w", "@shiftguard/operations"]

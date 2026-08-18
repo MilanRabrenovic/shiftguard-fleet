@@ -44,7 +44,13 @@ npm run verify
 npm run test:e2e
 ```
 
-`npm run test:e2e` starts the recorded server and verifies the complete autonomous hero journey in Google Chrome.
+If the system shell is still on Node 20, use the bundled workspace runtime for release verification:
+
+```bash
+PATH="/Users/milanrabrenovic/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" npm run verify
+```
+
+`npm run test:e2e` builds and starts an isolated recorded server on port `3100`, then verifies the complete autonomous hero journey in Google Chrome. It does not reuse the development server on port `3000`.
 
 ## API smoke test
 
@@ -73,6 +79,36 @@ agents-cli playground
 
 Do not interpret local playground execution as Agent Runtime or Fleet compliance.
 
+## Private Operations service
+
+This service requires Application Default Credentials and a real Firestore project. It is not part of credential-free recorded mode.
+
+```bash
+GOOGLE_CLOUD_PROJECT="your-approved-project" npm run dev:operations
+```
+
+It serves `/healthz`, `/readyz` and the private `/internal/tools/*` endpoints on port `8080` by default. Cloud Run IAM is the service-level boundary; the application additionally limits each tool to its declared agent role.
+
+## Read-only Agent Platform preflight
+
+```bash
+npm run doctor:agent-platform
+```
+
+The command checks local CLI/account/project/region consistency only. Passing it does not prove service availability or Fleet compliance.
+
+## ShiftGuard Terraform validation
+
+Run from `infra/shiftguard/terraform` after installing Terraform 1.7 or newer:
+
+```bash
+terraform init -backend=false
+terraform fmt -recursive -check
+terraform validate
+```
+
+This is separate from the legacy Terraform and never references `shadow-moc-free`. `terraform plan` and `terraform apply` remain prohibited until the exact project is approved. Apply also requires `allow_apply=true`.
+
 ## Cloud stop point
 
 Do not run bootstrap, Terraform, deployment, Registry creation or other cloud mutation until the user supplies and approves the exact project ID.
@@ -88,4 +124,4 @@ GATEWAY_LOCATION
 FIRESTORE_LOCATION
 ```
 
-The existing `npm run bootstrap:gcp` and Terraform source belong to the Shadow MOC baseline and are not approved ShiftGuard deployment workflows yet.
+The existing `npm run bootstrap:gcp` and `infra/terraform` source belong to the Shadow MOC baseline. Do not use them for ShiftGuard. ShiftGuard infrastructure lives under `infra/shiftguard/terraform` and remains validation-only until project approval.

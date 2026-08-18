@@ -8,15 +8,16 @@ export default defineConfig({
   expect: {timeout: 12_000},
   reporter: "line",
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL: "http://127.0.0.1:3100",
     channel: "chrome",
     headless: true,
     trace: "retain-on-failure"
   },
   webServer: {
-    command: "npm run start",
-    url: "http://127.0.0.1:3000/readyz",
-    reuseExistingServer: true,
+    command: "npm run demo",
+    url: "http://127.0.0.1:3100/readyz",
+    env: {PORT: "3100"},
+    reuseExistingServer: false,
     timeout: 30_000
   }
 });

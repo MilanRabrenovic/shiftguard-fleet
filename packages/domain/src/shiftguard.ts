@@ -33,6 +33,28 @@ export const shouldCreateIncident = (sample: TelemetrySample): boolean => {
   return result.correlated >= 3 && result.index >= 38;
 };
 
+export const applyDigitalTwinAction = (
+  current: TelemetrySample,
+  option: RecoveryOption,
+  controls: ScenarioControl
+): TelemetrySample => {
+  const timestamp = now();
+  if (option.action === "REDUCE_THROUGHPUT") {
+    const amount = option.amount ?? 0;
+    return controls.firstResponse === "RESPONSIVE"
+      ? {...current, timestamp, coolantPressure: 84, outletTemperature: 78, secondaryTemperature: 77, vibration: 3.1, lineBThroughput: Math.max(0, current.lineBThroughput - amount)}
+      : {...current, timestamp, coolantPressure: Math.min(75, current.coolantPressure + 2), outletTemperature: Math.max(68, current.outletTemperature - 1), secondaryTemperature: Math.max(68, current.secondaryTemperature - 1), vibration: Math.max(2.2, current.vibration - 0.1), lineBThroughput: Math.max(0, current.lineBThroughput - amount)};
+  }
+  if (option.action === "SHIFT_LOAD") {
+    const amount = option.amount ?? 0;
+    return {...current, timestamp, coolantPressure: 91, outletTemperature: 72, secondaryTemperature: 71.5, vibration: 2.6, lineAThroughput: current.lineAThroughput + amount, lineBThroughput: Math.max(0, current.lineBThroughput - amount)};
+  }
+  if (option.action === "CONTROLLED_SHUTDOWN") {
+    return {...current, timestamp, coolantPressure: 100, outletTemperature: 68, secondaryTemperature: 68, vibration: 0, lineBThroughput: 0};
+  }
+  return {...current, timestamp};
+};
+
 export interface ActionPolicyInput {
   agent: string;
   incident: Incident;
@@ -49,6 +71,7 @@ export const evaluateActionPolicy = (input: ActionPolicyInput): ActionPolicyResu
   if (input.agent !== "recovery_planner" && input.agent !== "incident_coordinator") return {allowed: false, decision: "FORBIDDEN", reason: "Agent does not have mutation-request permission."};
   if (input.existingKeys.has(input.idempotencyKey)) return {allowed: false, decision: "FORBIDDEN", reason: "Duplicate idempotency key."};
   if (input.incident.version !== input.expectedVersion) return {allowed: false, decision: "FORBIDDEN", reason: "Incident version is stale."};
+  if (input.incident.recoveryAttempts >= 2) return {allowed: false, decision: "FORBIDDEN", reason: "Maximum autonomous recovery attempts reached."};
   if (!["POLICY_CHECK", "REPLANNING"].includes(input.incident.stage)) return {allowed: false, decision: "FORBIDDEN", reason: `Action is not permitted while incident is ${input.incident.stage}.`};
   if (input.option.action === "REDUCE_THROUGHPUT" && (input.option.amount ?? 0) > 12) return {allowed: false, decision: "FORBIDDEN", reason: "Throughput reduction exceeds the autonomous envelope."};
   if (input.option.action === "SHIFT_LOAD" && (input.option.amount ?? 0) > 20) return {allowed: false, decision: "FORBIDDEN", reason: "Load shift exceeds the autonomous envelope."};

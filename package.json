@@ -16,6 +16,7 @@
   "scripts": {
     "dev": "npm run dev -w @shadow-moc/web-api",
     "dev:worker": "npm run dev -w @shadow-moc/worker",
+    "dev:operations": "npm run dev -w @shiftguard/operations",
     "demo": "npm run build && npm run start",
     "dev:live": "SHADOW_MOC_MODE=live npm run dev -w @shadow-moc/web-api",
     "build": "npm run build --workspaces --if-present",
@@ -26,12 +27,14 @@
     "evals": "node --import tsx scripts/evaluate.ts",
     "verify": "npm run typecheck && npm run test && npm run build",
     "doctor": "node scripts/doctor.mjs",
+    "doctor:agent-platform": "node scripts/doctor-agent-platform.mjs",
     "bootstrap:gcp": "node scripts/bootstrap-gcp.mjs",
     "seed:gcp": "node scripts/seed-gcp.mjs",
     "start": "npm run start -w @shadow-moc/web-api"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",
+    "@rollup/rollup-darwin-arm64": "^4.62.4",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
