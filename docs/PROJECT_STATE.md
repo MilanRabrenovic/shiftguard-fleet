@@ -14,7 +14,7 @@
 - Conflicting-sensor path with no production mutation.
 - Asynchronous backend run with SSE updates; the UI is not the workflow driver.
 - Bounded judge controls that alter simulator conditions without sending expected outcomes downstream.
-- Responsive operations command center with honest recorded/managed-service labels.
+- Responsive industrial command center with real telemetry charts, live factory-machine status, persistent failed/verified attempt history, bounded Demo Controls, and honest recorded/managed-service labels.
 - Python ADK 2.x fleet source with specialist tool separation and fail-closed live gateway configuration.
 - Firestore, Pub/Sub and Cloud Tasks adapter source.
 - Private Operations service with per-role tool scopes, stale-version/idempotency policy checks, deterministic digital-twin mutation and independent recovery-envelope reads.
@@ -70,3 +70,4 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 - **2026-08-18 — Local ShiftGuard vertical slice:** Added factory/incident contracts, causal simulator, detector, action policy, asynchronous four-role recorded workflow, hero and abstention scenarios, SSE API, command-center UI, Python ADK source, Google storage/scheduling adapters, security fixture, tests and pivot documentation. No cloud mutation occurred.
 - **2026-08-18 — Live-boundary hardening:** Installed and import-tested the Python ADK fleet in an isolated temporary environment; added the private Operations tool gateway, measurable deterministic simulator mutations, read-only platform preflight and isolated guarded ShiftGuard Terraform. Verified under Node 24 and validated Terraform without planning, applying or mutating cloud state.
 - **2026-08-18 — Browser reliability fix:** Removed an invalid empty JSON content-type from bodyless POST requests and isolated Playwright on port 3100 with a fresh production build, eliminating false reuse of a developer server. The complete browser journey passes again.
+- **2026-08-18 — Command-center redesign:** Replaced the interim page with the factory-first command center, moved bounded scenario inputs into a Demo Controls drawer, added live Recharts telemetry and state-driven machine/agent/policy/result views, retained the failed first verification after recovery, and corrected telemetry-derived incident health. The 59-test suite, production build and full browser hero journey pass; no cloud mutation occurred.

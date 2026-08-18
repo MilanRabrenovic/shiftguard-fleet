@@ -33,6 +33,10 @@ Recorded mode uses `InMemoryScenarioRepository`, the same deterministic simulato
 
 Live mode must use the Python ADK fleet and managed services without a recorded fallback. Missing configuration fails closed.
 
+## Command-center projection
+
+The React command center is a read model over persisted scenario state and SSE updates; it never advances the workflow itself. Demo Controls only select raw simulator conditions and timing before a run starts. Factory health, M-04 status, telemetry charts, agent progress, policy results, verification history, work orders and trusted memory are all derived from the returned run state. Closing the drawer or browser therefore cannot change the incident outcome.
+
 ## Governed Operations boundary
 
 The private Operations service exposes four narrow tool endpoints: incident evidence, non-mutating intervention simulation, policy-gated action requests and deterministic verification windows. The Agent Runtime service account must pass Cloud Run IAM before a request reaches the application. The application then enforces the declared specialist role, incident/run ownership, expected incident version, action envelope, risk, idempotency and recovery-attempt limit.

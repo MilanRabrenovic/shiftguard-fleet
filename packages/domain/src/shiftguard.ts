@@ -18,6 +18,7 @@ export const SHIFTGUARD_FACTORY: Factory = {
 const now = (): string => new Date().toISOString();
 const uid = (prefix: string): string => `${prefix}-${randomUUID()}`;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+let incidentSequence = 104;
 
 export const calculateProcessDeviation = (sample: TelemetrySample): {index: number; correlated: number} => {
   const pressure = Math.max(0, (100 - sample.coolantPressure) / 25);
@@ -137,7 +138,7 @@ const sample = (index: number, controls: ScenarioControl, phase: "NORMAL" | "DRI
 
 const makeIncident = (latest: TelemetrySample): Incident => {
   const deviation = calculateProcessDeviation(latest);
-  return {id: `INC-${String(Math.floor(Math.random() * 900) + 100)}`, machineId: "M-04", stage: "DETECTED", detectedAt: now(), updatedAt: now(), version: 0, processDeviationIndex: deviation.index, correlatedDeviations: deviation.correlated, projectedThresholdMinutes: 34, summary: "Correlated cooling-pressure, outlet-temperature and vibration drift detected on Primary Press B.", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], actions: [], verifications: [], assignedAgents: []};
+  return {id: `INC-${incidentSequence++}`, machineId: "M-04", stage: "DETECTED", detectedAt: now(), updatedAt: now(), version: 0, processDeviationIndex: deviation.index, correlatedDeviations: deviation.correlated, projectedThresholdMinutes: 34, summary: "Correlated cooling-pressure, outlet-temperature and vibration drift detected on Primary Press B.", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], actions: [], verifications: [], assignedAgents: []};
 };
 
 const investigationEvidence = (latest: TelemetrySample): EvidenceItem[] => [
@@ -166,7 +167,15 @@ export class ShiftGuardOrchestrator {
   }
 
   private async addTelemetry(run: ScenarioRun, value: TelemetrySample, detail: string): Promise<void> {
-    run.telemetry.push(value); if (run.telemetry.length > 40) run.telemetry.shift(); pushAudit(run, "TELEMETRY", "Telemetry received", detail); await this.repository.save(run); await sleep(this.tickMs);
+    run.telemetry.push(value);
+    if (run.telemetry.length > 40) run.telemetry.shift();
+    if (run.incident) {
+      const deviation = calculateProcessDeviation(value);
+      run.incident.processDeviationIndex = deviation.index;
+      run.incident.correlatedDeviations = deviation.correlated;
+      run.incident.updatedAt = now();
+    }
+    pushAudit(run, "TELEMETRY", "Telemetry received", detail); await this.repository.save(run); await sleep(this.tickMs);
   }
 
   private async execute(run: ScenarioRun): Promise<void> {

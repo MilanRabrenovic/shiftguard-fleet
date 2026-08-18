@@ -8,6 +8,8 @@ This script is an implementation contract. Rehearse every milestone against the 
 
 Show healthy telemetry and no chat prompt.
 
+Open **Demo Controls**, keep Cooling degradation / Nominal / Resistant / 4×, then start once. The drawer closes and the backend-owned run continues without further UI input.
+
 ## 0:20–0:40 — Drift and deterministic detection
 
 Start cooling degradation. Show pressure, temperature and vibration diverge. The detector creates an incident only after correlated policy conditions hold.
@@ -22,7 +24,7 @@ Show three options. The deterministic gateway allows the low-risk throughput act
 
 ## 1:50–2:15 — Failed intervention
 
-Show throughput -8%, continued temperature rise and the Verification Agent rejecting recovery.
+Show throughput -8%, continued temperature rise and the Verification Agent rejecting recovery. The final result panel must continue to show this failed attempt after the later recovery.
 
 ## 2:15–2:55 — Replan and recover
 
