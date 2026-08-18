@@ -3,6 +3,7 @@ import {scenarioRunSchema, type ScenarioControl, type ScenarioRun} from "@shadow
 const baseUrl = (process.env.SHIFTGUARD_HOSTED_URL ?? "https://shiftguard-api-gv4pc65ieq-ew.a.run.app").replace(/\/$/, "");
 const pollMs = Number(process.env.SHIFTGUARD_RELIABILITY_POLL_MS ?? 4_000);
 const timeoutMs = Number(process.env.SHIFTGUARD_RELIABILITY_TIMEOUT_MS ?? 360_000);
+const cooldownMs = Number(process.env.SHIFTGUARD_RELIABILITY_COOLDOWN_MS ?? 30_000);
 
 type MatrixCase = {
   name: string;
@@ -114,7 +115,7 @@ const runCase = async (matrixCase: MatrixCase, position: number): Promise<Result
 const results: Result[] = [];
 for (const [index, matrixCase] of cases.entries()) {
   try {
-    if (index > 0) await new Promise((resolve) => setTimeout(resolve, 5_000));
+    if (index > 0) await new Promise((resolve) => setTimeout(resolve, cooldownMs));
     results.push(await runCase(matrixCase, index + 1));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

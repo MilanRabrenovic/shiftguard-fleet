@@ -90,7 +90,7 @@ app.post("/internal/tools/get-incident-evidence", async (request, reply) => {
 
 app.post("/internal/tools/simulate-intervention", async (request, reply) => {
   try {
-    requireAgent(request.headers["x-shiftguard-agent"], ["recovery_planner"]);
+    requireAgent(request.headers["x-shiftguard-agent"], ["recovery_planner_reader"]);
     const parsed = interventionSchema.parse(request.body); const run = await ownedRun(parsed.runId, parsed.incidentId); const option = optionFor(parsed.action, parsed.amount);
     const current = latest(run);
     return {option, current, projected: applyDigitalTwinAction(current, option, run.controls), mutationApplied: false};

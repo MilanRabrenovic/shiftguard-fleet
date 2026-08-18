@@ -7,4 +7,4 @@ action: CUSTOM
 customProvider:
   authzExtension:
     resources:
-      - projects/shadow-moc-hackathon/locations/europe-west1/authzExtensions/shiftguard-model-armor-authz
+      - projects/shadow-moc-hackathon/locations/europe-west1/authzExtensions/shiftguard-model-armor-ingress-authz

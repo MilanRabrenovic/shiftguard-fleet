@@ -108,9 +108,25 @@ export class AgentRuntimeSpecialistExecutor implements ShiftGuardAgentExecutor {
       ({response, payload} = await invoke(2));
     }
     if (!response.ok) throw new Error(`Agent Runtime ${input.label} call failed with HTTP ${response.status}: ${payload.slice(0, 300)}`);
-    const texts: string[] = [];
-    for (const event of parseStreamingEvents(payload)) collectText(event, texts);
-    const summary = texts.at(-1)?.trim();
+    const readSummary = (streamPayload: string): string | undefined => {
+      const texts: string[] = [];
+      for (const event of parseStreamingEvents(streamPayload)) collectText(event, texts);
+      return texts.at(-1)?.trim();
+    };
+    let summary = readSummary(payload);
+    const retryableReadOnlySpecialists = new Set(["process_investigator", "recovery_planner", "verification_agent"]);
+    const specialistTransportGap = retryableReadOnlySpecialists.has(input.agent)
+      && !summary
+      && (!payload.trim() || payload.includes('"transfer_to_agent"'));
+    if (specialistTransportGap) {
+      // The Runtime identities behind these specialists can call only evidence,
+      // simulation, or verification reads. Policy and mutation endpoints use a
+      // separate identity and are never reached or retried by this executor.
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      ({response, payload} = await invoke(2));
+      if (!response.ok) throw new Error(`Agent Runtime ${input.label} retry failed with HTTP ${response.status}: ${payload.slice(0, 300)}`);
+      summary = readSummary(payload);
+    }
     if (!summary) throw new Error(`Agent Runtime ${input.label} returned no operator-facing text. Response: ${payload.slice(0, 500)}`);
     return summary.slice(0, 1200);
   }

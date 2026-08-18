@@ -39,7 +39,8 @@ from google.adk.apps import App
 from google.adk.models import Gemini
 from google.genai import types
 
-MODEL = os.getenv("SHIFTGUARD_GEMINI_MODEL", "gemini-3.6-flash")
+MODEL = os.getenv("SHIFTGUARD_GEMINI_MODEL", "gemini-3.5-flash-lite")
+FAST_MODEL = os.getenv("SHIFTGUARD_GEMINI_FAST_MODEL", "gemini-3.5-flash-lite")
 TOOL_GATEWAY = os.getenv("SHIFTGUARD_TOOL_GATEWAY_URL", "").rstrip("/")
 TOOL_INVOKER_SERVICE_ACCOUNT = os.getenv("SHIFTGUARD_TOOL_INVOKER_SERVICE_ACCOUNT", "").strip()
 
@@ -92,7 +93,7 @@ def get_incident_evidence(run_id: str, incident_id: str) -> dict[str, Any]:
 
 def simulate_intervention(run_id: str, incident_id: str, action: str, amount: float | None = None) -> dict[str, Any]:
     """Simulate a recovery option without mutating the digital twin."""
-    return _gateway("/internal/tools/simulate-intervention", {"runId": run_id, "incidentId": incident_id, "action": action, "amount": amount}, "recovery_planner")
+    return _gateway("/internal/tools/simulate-intervention", {"runId": run_id, "incidentId": incident_id, "action": action, "amount": amount}, "recovery_planner_reader")
 
 
 def get_verification_window(run_id: str, incident_id: str, attempt: int) -> dict[str, Any]:
@@ -101,6 +102,7 @@ def get_verification_window(run_id: str, incident_id: str, attempt: int) -> dict
 
 
 model = Gemini(model=MODEL, retry_options=types.HttpRetryOptions(attempts=3))
+fast_model = Gemini(model=FAST_MODEL, retry_options=types.HttpRetryOptions(attempts=3))
 specialist_response_config = types.GenerateContentConfig(temperature=0.1, max_output_tokens=512)
 coordinator_response_config = types.GenerateContentConfig(temperature=0.1, max_output_tokens=512)
 
@@ -136,7 +138,7 @@ recovery_planner = Agent(
 
 verification_agent = Agent(
     name="verification_agent",
-    model=model,
+    model=fast_model,
     description="Independently evaluates post-action telemetry against recovery criteria.",
     instruction=(
         "Use get_verification_window. Report RECOVERED, PARTIAL, FAILED, or INCONCLUSIVE "
@@ -149,7 +151,7 @@ verification_agent = Agent(
 
 root_agent = Agent(
     name="shiftguard_incident_coordinator",
-    model=model,
+    model=fast_model,
     description="Routes autonomous factory incident work to bounded specialists.",
     instruction=(
         "Own a maximum of two recovery attempts. Delegate investigation when evidence is needed, "

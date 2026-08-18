@@ -54,7 +54,8 @@ deployment_config = {
     "env_vars": {
         "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
         "GOOGLE_CLOUD_LOCATION": "global",
-        "SHIFTGUARD_GEMINI_MODEL": os.environ.get("SHIFTGUARD_GEMINI_MODEL", "gemini-3.6-flash"),
+        "SHIFTGUARD_GEMINI_MODEL": os.environ.get("SHIFTGUARD_GEMINI_MODEL", "gemini-3.5-flash-lite"),
+        "SHIFTGUARD_GEMINI_FAST_MODEL": os.environ.get("SHIFTGUARD_GEMINI_FAST_MODEL", "gemini-3.5-flash-lite"),
         "SHIFTGUARD_TOOL_GATEWAY_URL": TOOL_GATEWAY_URL,
         "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY": "true",
         "OTEL_SEMCONV_STABILITY_OPT_IN": "gen_ai_latest_experimental",

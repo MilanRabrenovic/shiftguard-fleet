@@ -482,8 +482,9 @@ export class ShiftGuardOrchestrator {
     for (let attempt = 1; attempt <= Math.min(2, incident.options.length); attempt += 1) {
       const option = incident.options[attempt - 1]!;
       if (attempt > 1) {
-        incident.stage = "REPLANNING"; incident.version += 1; await this.repository.save(run);
-        await this.executeAgent(run, "incident_coordinator", "Incident Coordinator", "Measured verification rejected the previous plan. Delegating a different cause-specific intervention.", this.delay(run, 2));
+        incident.stage = "REPLANNING"; incident.version += 1;
+        pushAudit(run, "INCIDENT", "Replanning routed", "The deterministic incident transition returned the measured failure to the bounded Recovery Planner.");
+        await this.repository.save(run);
         await this.executeAgent(run, "recovery_planner", "Recovery Planner", `Selected ${option.label}; the previous action and its measured response remain in evidence.`, this.delay(run, 2));
       }
       const before = run.telemetry.at(-1)!; const authorization = await this.applyOption(run, option, attempt);

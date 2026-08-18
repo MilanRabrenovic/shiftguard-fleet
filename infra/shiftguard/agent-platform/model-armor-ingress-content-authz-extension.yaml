@@ -1,0 +1,6 @@
+name: shiftguard-model-armor-ingress-authz
+service: modelarmor.europe-west1.rep.googleapis.com
+metadata:
+  model_armor_settings: '[{"request_template_id":"projects/shadow-moc-hackathon/locations/europe-west1/templates/shiftguard-prompt-guard"}]'
+failOpen: false
+timeout: 1s

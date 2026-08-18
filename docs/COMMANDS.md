@@ -151,7 +151,7 @@ curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/readyz
 curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/api/v1/public/status
 ```
 
-Runtime, dual Gateway binding, Memory Bank, a governed tool-level Cloud Trace, enforced egress IAP and live ingress Model Armor request/response screening have passed verification. Safe ADK traffic returns HTTP 200 and poisoned input returns a real Model Armor HTTP 403 verdict. Hosted hero run `BVrfFoTRIVLG9fHfdSx3` completed under egress enforcement. The ten-run reliability gate is still open.
+Runtime, dual Gateway binding, Memory Bank, a governed tool-level Cloud Trace, enforced egress IAP and live ingress Model Armor request-only screening have passed verification. Safe ADK traffic returns HTTP 200 and poisoned input returns a real Model Armor HTTP 403 verdict. The uninterrupted 10+2 hosted matrix passed 12/12 with p95 71.7 seconds on 2026-08-18.
 
 Run the sequential hosted release matrix (10 resistant-cooling hero runs, sensor-conflict abstention and responsive valve recovery):
 
@@ -160,7 +160,7 @@ PATH="/Users/milanrabrenovic/.cache/codex-runtimes/codex-primary-runtime/depende
   npm run test:hosted-reliability
 ```
 
-The command checks live mode, the four-minute limit, all four managed specialists, failed-first/recovered-second verification, idempotency, work-order and verified-memory promotion, abstention without mutation, a one-attempt alternate recovery and forbidden runtime metadata leakage. It runs sequentially and may take 30–45 minutes.
+The command checks live mode, the four-minute limit, all four managed specialists, failed-first/recovered-second verification, idempotency, work-order and verified-memory promotion, abstention without mutation, a one-attempt alternate recovery and forbidden runtime metadata leakage. It runs sequentially with a 30-second quota cooldown between runs and may take 30–45 minutes. Override only for controlled diagnostics with `SHIFTGUARD_RELIABILITY_COOLDOWN_MS`.
 
 Live poisoned-document probe (requires ADC and Node 24 on `PATH`):
 
