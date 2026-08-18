@@ -1,6 +1,6 @@
 # ShiftGuard Fleet — Limitations
 
-- The factory is a small synthetic digital twin, not a mechanical-engineering or failure-probability model.
+- The factory is a small synthetic digital twin, not a mechanical-engineering or failure-probability model. Its cooling signature is ratio-calibrated against measured UCI hydraulic test-rig cycles, but this does not make the simulated plant or interventions experimentally validated.
 - Automatic actions mutate only simulator state.
 - Process Deviation Index is a deterministic visualization of normalized deviations, not accident probability.
 - Recorded agents demonstrate workflow and boundaries, not live Gemini quality.
@@ -10,3 +10,4 @@
 - The product does not certify equipment, predict accidents or replace an operator/engineer.
 - Identity, Gateway, Registry, Runtime, Memory Bank, Model Armor and managed Observability claims remain blocked until real proof exists.
 - Python ADK dependencies and the fleet module were import-tested locally, but no Gemini call or Agent Runtime deployment has been made.
+- The UCI calibration subset isolates cooler labels while other component labels remain healthy, but the public dataset still comes from a hydraulic test rig rather than this fictional factory. Aggregate reference bands validate direction and scale only.

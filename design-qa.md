@@ -27,6 +27,7 @@ The implementation matches the reference's command-center hierarchy: persistent 
 1. The initial result view allowed the failed first verification to disappear after recovery. The completed state now retains `RECOVERY NOT VERIFIED · ATTEMPT 1` beside the verified second attempt.
 2. The recovered header initially displayed stale factory health and incident deviation values. Incident deviation is now recomputed from each persisted telemetry sample, and recovered factory health reflects the measured state.
 3. The first mobile pass hid machines M-04 and M-05. The compact mobile topology now shows all five machines rather than dropping operational context.
+4. Measured-data grounding was added without competing with the autonomous-response hierarchy: a compact provenance strip and subtle healthy/degraded reference bands distinguish UCI-derived references from the digital-twin telemetry line and explicitly label interventions as simulated.
 
 ## Remaining findings
 

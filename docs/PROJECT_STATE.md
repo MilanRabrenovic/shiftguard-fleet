@@ -21,6 +21,7 @@
 - Isolated ShiftGuard Terraform for Firestore, Pub/Sub, Cloud Tasks, IAM and two Cloud Run services. It cannot touch the legacy Spanner instance and has an explicit apply guard.
 - Read-only Agent Platform environment/region preflight.
 - Poisoned-maintenance Model Armor fixture.
+- UCI hydraulic test-rig calibration artifact derived from 30 isolated measured cycles, detector/simulator ratio mapping, chart reference bands and CC BY 4.0 attribution. Raw source data is not committed and intervention outcomes remain simulated.
 
 ## Verification record
 
@@ -28,13 +29,13 @@ Verified locally on 2026-08-18:
 
 ```text
 Node 24.19.0 npm run verify  passed
-npm test                    59/59 passed
+npm test                    60/60 passed
 npm run test:e2e            1/1 passed in Google Chrome
 Python ADK import smoke      passed (`shiftguard_incident_coordinator`, ADK App)
 Terraform fmt/validate       passed with HashiCorp Google provider 7.44.0
 ```
 
-The suite includes deterministic detector, policy, attempt-limit and simulator-action tests, the hero/abstention domain flows, and ten consecutive local hero runs across two drift strengths and both first-response controls. Those runs also assert that scenario identity and expected-outcome metadata never enter agent execution or audit text. The browser test proves the visible failed-first-action → verified-second-action → memory journey.
+The suite includes deterministic detector, UCI calibration-boundary, policy, attempt-limit and simulator-action tests, the hero/abstention domain flows, and ten consecutive local hero runs across two drift strengths and both first-response controls. Those runs also assert that scenario identity and expected-outcome metadata never enter agent execution or audit text. The browser test proves the visible failed-first-action → verified-second-action → memory journey.
 
 The system shell still resolves Node 20.19.5. Verification was therefore run with the bundled Node 24.19.0 runtime explicitly prepended to `PATH`. That runtime satisfies the repository's Node requirement.
 
@@ -71,3 +72,4 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 - **2026-08-18 — Live-boundary hardening:** Installed and import-tested the Python ADK fleet in an isolated temporary environment; added the private Operations tool gateway, measurable deterministic simulator mutations, read-only platform preflight and isolated guarded ShiftGuard Terraform. Verified under Node 24 and validated Terraform without planning, applying or mutating cloud state.
 - **2026-08-18 — Browser reliability fix:** Removed an invalid empty JSON content-type from bodyless POST requests and isolated Playwright on port 3100 with a fresh production build, eliminating false reuse of a developer server. The complete browser journey passes again.
 - **2026-08-18 — Command-center redesign:** Replaced the interim page with the factory-first command center, moved bounded scenario inputs into a Demo Controls drawer, added live Recharts telemetry and state-driven machine/agent/policy/result views, retained the failed first verification after recovery, and corrected telemetry-derived incident health. The 59-test suite, production build and full browser hero journey pass; no cloud mutation occurred.
+- **2026-08-18 — Measured telemetry grounding:** Derived a 30-cycle calibration subset from the CC BY 4.0 UCI hydraulic-system dataset, mapped measured cooler-condition ratios into the deterministic simulator and detector, added measured chart reference bands and explicit intervention-simulation labels, attribution, and a calibration-boundary test. No raw dataset or cloud state was added.

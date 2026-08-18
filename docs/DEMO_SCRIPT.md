@@ -14,6 +14,8 @@ Open **Demo Controls**, keep Cooling degradation / Nominal / Resistant / 4×, th
 
 Start cooling degradation. Show pressure, temperature and vibration diverge. The detector creates an incident only after correlated policy conditions hold.
 
+Briefly point to the measured-reference strip and shaded chart bands: UCI hydraulic test-rig data calibrates the degradation signature; the live line and intervention outcomes are the digital twin.
+
 ## 0:40–1:20 — Delegated investigation
 
 Show Coordinator selecting Process Investigator, evidence for/against hypotheses, machine history and previous verified memory.

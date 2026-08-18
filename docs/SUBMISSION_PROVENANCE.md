@@ -30,5 +30,6 @@
 - Firestore, Pub/Sub and Cloud Tasks ShiftGuard adapters.
 - Poisoned-document Model Armor proof fixture.
 - ShiftGuard tests, demo contract and release gates.
+- Derived UCI hydraulic calibration artifact, reference-band UI and attribution documentation. No raw dataset files are committed.
 
 All factory and maintenance information is fictional and synthetic.

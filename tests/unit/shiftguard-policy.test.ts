@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {applyDigitalTwinAction, calculateProcessDeviation, evaluateActionPolicy, shouldCreateIncident} from "@shadow-moc/domain";
+import {applyDigitalTwinAction, calculateProcessDeviation, evaluateActionPolicy, RECOVERY_TARGET, shouldCreateIncident, UCI_HYDRAULIC_CALIBRATION} from "@shadow-moc/domain";
 import type {Incident, RecoveryOption, TelemetrySample} from "@shadow-moc/contracts";
 
 const incident = (stage: Incident["stage"] = "POLICY_CHECK"): Incident => ({id: "INC-104", machineId: "M-04", stage, detectedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), version: 4, processDeviationIndex: 70, correlatedDeviations: 3, projectedThresholdMinutes: 34, summary: "test", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], actions: [], verifications: [], assignedAgents: []});
@@ -9,7 +9,7 @@ describe("ShiftGuard deterministic boundaries", () => {
   it("detects only correlated drift", () => {
     const healthy: TelemetrySample = {timestamp: new Date().toISOString(), coolantPressure: 99, outletTemperature: 69, secondaryTemperature: 69, vibration: 2.25, lineAThroughput: 72, lineBThroughput: 100};
     const conflict = {...healthy, outletTemperature: 93};
-    const drift = {...healthy, coolantPressure: 73, outletTemperature: 85, secondaryTemperature: 84, vibration: 4.1};
+    const drift = {...healthy, coolantPressure: 92.4, outletTemperature: 82, secondaryTemperature: 81.2, vibration: 2.42};
     expect(shouldCreateIncident(healthy)).toBe(false);
     expect(shouldCreateIncident(conflict)).toBe(false);
     expect(shouldCreateIncident(drift)).toBe(true);
@@ -38,12 +38,24 @@ describe("ShiftGuard deterministic boundaries", () => {
   });
 
   it("changes the digital twin only through the authorized action model", () => {
-    const before: TelemetrySample = {timestamp: new Date().toISOString(), coolantPressure: 73, outletTemperature: 85, secondaryTemperature: 84, vibration: 4.1, lineAThroughput: 72, lineBThroughput: 100};
+    const before: TelemetrySample = {timestamp: new Date().toISOString(), coolantPressure: 92.4, outletTemperature: 82, secondaryTemperature: 81.2, vibration: 2.42, lineAThroughput: 72, lineBThroughput: 100};
     const first = applyDigitalTwinAction(before, option(), {scenario: "COOLING_DEGRADATION", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST"});
     expect(first.lineBThroughput).toBe(92);
-    expect(first.coolantPressure).toBeLessThan(86);
+    expect(first.coolantPressure).toBeLessThan(95);
 
     const second = applyDigitalTwinAction(first, option({action: "SHIFT_LOAD", amount: 18}), {scenario: "COOLING_DEGRADATION", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST"});
-    expect(second).toMatchObject({coolantPressure: 91, outletTemperature: 72, vibration: 2.6, lineAThroughput: 90, lineBThroughput: 74});
+    expect(second).toMatchObject({coolantPressure: RECOVERY_TARGET.pressure, outletTemperature: RECOVERY_TARGET.temperature, vibration: RECOVERY_TARGET.vibration, lineAThroughput: 90, lineBThroughput: 74});
+  });
+
+  it("uses the measured UCI cooler signature only as simulator calibration", () => {
+    const {healthy, reducedCooling, nearTotalFailure, statistics} = UCI_HYDRAULIC_CALIBRATION;
+    expect(statistics.healthy100.cycleCount).toBe(10);
+    expect(statistics.reduced20.cycleCount).toBe(10);
+    expect(statistics.nearTotal3.cycleCount).toBe(10);
+    expect(reducedCooling.pressure).toBeLessThan(healthy.pressure);
+    expect(reducedCooling.temperature).toBeGreaterThan(healthy.temperature);
+    expect(reducedCooling.vibration).toBeGreaterThan(healthy.vibration);
+    expect(nearTotalFailure.temperature).toBeGreaterThan(reducedCooling.temperature);
+    expect(UCI_HYDRAULIC_CALIBRATION.interventionOutcomesAreSimulated).toBe(true);
   });
 });

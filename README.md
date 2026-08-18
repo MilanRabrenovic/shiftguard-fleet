@@ -42,6 +42,8 @@ The Python ADK fleet and Google persistence/scheduling adapters are source-compl
 
 Automatic actions affect the synthetic digital twin only. ShiftGuard does not certify equipment, predict accidents or directly control industrial machinery.
 
+The synthetic M-04 baseline and cooling-degradation signature are ratio-calibrated against 30 isolated measured cycles from the UCI Condition Monitoring of Hydraulic Systems dataset. This grounding does not validate intervention outcomes; all recovery effects remain explicitly simulated.
+
 ## Project documentation
 
 - [Project state](docs/PROJECT_STATE.md)
@@ -50,3 +52,4 @@ Automatic actions affect the synthetic digital twin only. ShiftGuard does not ce
 - [Four-minute demo](docs/DEMO_SCRIPT.md)
 - [Submission provenance](docs/SUBMISSION_PROVENANCE.md)
 - [Limitations](docs/LIMITATIONS.md)
+- [Dataset calibration and attribution](docs/DATASET_ATTRIBUTION.md)

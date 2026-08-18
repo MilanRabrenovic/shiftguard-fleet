@@ -1,6 +1,7 @@
 import {createHash, randomUUID} from "node:crypto";
 
 export * from "./shiftguard.js";
+export * from "./shiftguard-calibration.js";
 import type {
   Artifact,
   ArtifactContentKind,

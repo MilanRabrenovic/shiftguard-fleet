@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "title": "Condition monitoring of hydraulic systems",
+    "repository": "UCI Machine Learning Repository",
+    "authors": ["Nikolai Helwig", "Eliseo Pignanelli", "Andreas Schütze"],
+    "doi": "10.24432/C5CW21",
+    "url": "https://archive.ics.uci.edu/dataset/447/condition+monitoring+of+hydraulic+systems",
+    "license": "CC BY 4.0",
+    "totalCycles": 2205,
+    "cycleDurationSeconds": 60
+  },
+  "selection": {
+    "description": "Stable cycles with optimal valve switching, no pump leakage, and optimal accumulator pressure; cooler condition is the only varied component label.",
+    "profileCriteria": {
+      "valveConditionPercent": 100,
+      "pumpLeakageCode": 0,
+      "accumulatorPressureBar": 130,
+      "stableFlag": 0
+    },
+    "cyclesByCoolerCondition": {
+      "100": [1788, 1789, 1790, 1791, 1792, 1793, 1794, 1795, 1796, 1797],
+      "20": [1056, 1057, 1058, 1059, 1060, 1061, 1062, 1063, 1064, 1065],
+      "3": [324, 325, 326, 327, 328, 329, 330, 331, 332, 333]
+    }
+  },
+  "sensors": {
+    "pressure": {"id": "PS6", "unit": "bar"},
+    "temperature": {"id": "TS2", "unit": "°C"},
+    "vibration": {"id": "VS1", "unit": "mm/s"},
+    "flow": {"id": "FS2", "unit": "l/min"},
+    "coolingEfficiency": {"id": "CE", "unit": "%"},
+    "coolingPower": {"id": "CP", "unit": "kW"}
+  },
+  "conditionStatistics": {
+    "healthy100": {
+      "coolerConditionPercent": 100,
+      "cycleCount": 10,
+      "pressure": {"mean": 9.7148, "minCycleMean": 9.7088, "maxCycleMean": 9.7209, "stdCycleMean": 0.0043},
+      "temperature": {"mean": 41.8891, "minCycleMean": 41.8607, "maxCycleMean": 41.919, "stdCycleMean": 0.0175},
+      "vibration": {"mean": 0.5522, "minCycleMean": 0.5452, "maxCycleMean": 0.5584, "stdCycleMean": 0.0044},
+      "flow": {"mean": 10.163, "minCycleMean": 10.1589, "maxCycleMean": 10.1672, "stdCycleMean": 0.0027},
+      "coolingEfficiency": {"mean": 47.6216, "minCycleMean": 47.3392, "maxCycleMean": 47.8537, "stdCycleMean": 0.162},
+      "coolingPower": {"mean": 2.1682, "minCycleMean": 2.1624, "maxCycleMean": 2.1799, "stdCycleMean": 0.0052}
+    },
+    "reduced20": {
+      "coolerConditionPercent": 20,
+      "cycleCount": 10,
+      "pressure": {"mean": 8.9811, "minCycleMean": 8.9731, "maxCycleMean": 8.9873, "stdCycleMean": 0.0047},
+      "temperature": {"mean": 50.5012, "minCycleMean": 50.4579, "maxCycleMean": 50.5347, "stdCycleMean": 0.0207},
+      "vibration": {"mean": 0.6059, "minCycleMean": 0.5982, "maxCycleMean": 0.6123, "stdCycleMean": 0.005},
+      "flow": {"mean": 9.6569, "minCycleMean": 9.6505, "maxCycleMean": 9.6612, "stdCycleMean": 0.0034},
+      "coolingEfficiency": {"mean": 28.0123, "minCycleMean": 27.8773, "maxCycleMean": 28.1503, "stdCycleMean": 0.0836},
+      "coolingPower": {"mean": 1.7575, "minCycleMean": 1.7461, "maxCycleMean": 1.7702, "stdCycleMean": 0.0072}
+    },
+    "nearTotal3": {
+      "coolerConditionPercent": 3,
+      "cycleCount": 10,
+      "pressure": {"mean": 8.4404, "minCycleMean": 8.4288, "maxCycleMean": 8.4471, "stdCycleMean": 0.0057},
+      "temperature": {"mean": 59.4638, "minCycleMean": 59.3459, "maxCycleMean": 59.5721, "stdCycleMean": 0.0723},
+      "vibration": {"mean": 0.6585, "minCycleMean": 0.6465, "maxCycleMean": 0.6717, "stdCycleMean": 0.0073},
+      "flow": {"mean": 9.1588, "minCycleMean": 9.1495, "maxCycleMean": 9.1714, "stdCycleMean": 0.0069},
+      "coolingEfficiency": {"mean": 20.5809, "minCycleMean": 20.3228, "maxCycleMean": 20.7491, "stdCycleMean": 0.1358},
+      "coolingPower": {"mean": 1.6205, "minCycleMean": 1.6005, "maxCycleMean": 1.6349, "stdCycleMean": 0.0105}
+    }
+  },
+  "simulatorMapping": {
+    "method": "Map measured condition-to-healthy ratios onto the synthetic M-04 baseline; do not replay UCI values as intervention outcomes.",
+    "syntheticHealthyBaseline": {"pressure": 100, "temperature": 68, "vibration": 2.2},
+    "mappedReducedCooling": {"pressure": 92.4476, "temperature": 81.9803, "vibration": 2.4139},
+    "mappedNearTotalFailure": {"pressure": 86.8819, "temperature": 96.5296, "vibration": 2.6235},
+    "mappedReferenceBands": {
+      "healthy": {"pressure": [99.9382, 100.0628], "temperature": [67.9539, 68.0485], "vibration": [2.1721, 2.2247]},
+      "reducedCooling": {"pressure": [92.3653, 92.5114], "temperature": [81.91, 82.0347], "vibration": [2.3833, 2.4394]}
+    },
+    "interventionOutcomesAreSimulated": true
+  }
+}

@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import {z} from "zod";
 import type {RecoveryOption, ScenarioRun, TelemetrySample} from "@shadow-moc/contracts";
-import {applyDigitalTwinAction, evaluateActionPolicy} from "@shadow-moc/domain";
+import {applyDigitalTwinAction, evaluateActionPolicy, RECOVERY_ENVELOPE, RECOVERY_TARGET} from "@shadow-moc/domain";
 import {FirestoreScenarioRepository} from "@shadow-moc/google";
 
 const required = (name: string): string => {
@@ -52,7 +52,7 @@ app.post("/internal/tools/simulate-intervention", async (request, reply) => {
     requireAgent(request.headers["x-shiftguard-agent"], ["recovery_planner"]);
     const parsed = interventionSchema.parse(request.body); const run = await ownedRun(parsed.runId, parsed.incidentId); const option = optionFor(parsed.action, parsed.amount);
     const current = latest(run);
-    return {option, current, projected: option.action === "SHIFT_LOAD" ? {coolantPressure: Math.max(current.coolantPressure, 88), outletTemperature: Math.min(current.outletTemperature, 76)} : {coolantPressure: current.coolantPressure + 4, outletTemperature: current.outletTemperature - 2}, mutationApplied: false};
+    return {option, current, projected: option.action === "SHIFT_LOAD" ? {coolantPressure: RECOVERY_TARGET.pressure, outletTemperature: RECOVERY_TARGET.temperature, vibration: RECOVERY_TARGET.vibration} : {coolantPressure: current.coolantPressure + 2, outletTemperature: current.outletTemperature - 2, vibration: current.vibration - 0.05}, mutationApplied: false};
   } catch (error) {return reply.code(403).send({error: error instanceof Error ? error.message : "Tool request failed."});}
 });
 
@@ -79,7 +79,7 @@ app.post("/internal/tools/get-verification-window", async (request, reply) => {
   try {
     requireAgent(request.headers["x-shiftguard-agent"], ["verification_agent"]);
     const parsed = verificationRequestSchema.parse(request.body); const run = await ownedRun(parsed.runId, parsed.incidentId); const value = latest(run);
-    const criteria = [{label: "Coolant pressure ≥ 86 bar", passed: value.coolantPressure >= 86, detail: `${value.coolantPressure} bar`}, {label: "Outlet temperature ≤ 78°C", passed: value.outletTemperature <= 78, detail: `${value.outletTemperature}°C`}, {label: "Vibration ≤ 3.0 mm/s", passed: value.vibration <= 3, detail: `${value.vibration} mm/s`}];
+    const criteria = [{label: `Coolant pressure ≥ ${RECOVERY_ENVELOPE.minimumPressure} bar`, passed: value.coolantPressure >= RECOVERY_ENVELOPE.minimumPressure, detail: `${value.coolantPressure} bar`}, {label: `Outlet temperature ≤ ${RECOVERY_ENVELOPE.maximumTemperature}°C`, passed: value.outletTemperature <= RECOVERY_ENVELOPE.maximumTemperature, detail: `${value.outletTemperature}°C`}, {label: `Vibration ≤ ${RECOVERY_ENVELOPE.maximumVibration} mm/s`, passed: value.vibration <= RECOVERY_ENVELOPE.maximumVibration, detail: `${value.vibration} mm/s`}];
     return {attempt: parsed.attempt, telemetry: value, criteria, deterministicResult: criteria.every((item) => item.passed) ? "RECOVERED" : "FAILED"};
   } catch (error) {return reply.code(403).send({error: error instanceof Error ? error.message : "Tool request failed."});}
 });

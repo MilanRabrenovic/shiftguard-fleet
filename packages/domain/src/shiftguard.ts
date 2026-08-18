@@ -4,6 +4,14 @@ import type {
   Factory, Incident, RecoveryOption, ScenarioControl, ScenarioRun, TelemetrySample,
   VerificationResult
 } from "@shadow-moc/contracts";
+import {
+  FIRST_ACTION_TARGETS,
+  mappedDegradationSample,
+  RECOVERY_ENVELOPE,
+  RECOVERY_TARGET,
+  SHIFTGUARD_DETECTOR_BANDS,
+  UCI_HYDRAULIC_CALIBRATION
+} from "./shiftguard-calibration.js";
 
 export const SHIFTGUARD_FACTORY: Factory = {
   id: "factory-northstar",
@@ -12,7 +20,11 @@ export const SHIFTGUARD_FACTORY: Factory = {
     {id: "line-a", name: "Line A", throughput: 72, machines: [{id: "M-02", name: "Primary Press A", type: "Hydraulic press", status: "HEALTHY"}]},
     {id: "line-b", name: "Line B", throughput: 100, machines: [{id: "M-04", name: "Primary Press B", type: "Hydraulic press", status: "HEALTHY"}]}
   ],
-  baselines: {coolantPressure: 100, outletTemperature: 68, vibration: 2.2}
+  baselines: {
+    coolantPressure: UCI_HYDRAULIC_CALIBRATION.healthy.pressure,
+    outletTemperature: UCI_HYDRAULIC_CALIBRATION.healthy.temperature,
+    vibration: UCI_HYDRAULIC_CALIBRATION.healthy.vibration
+  }
 };
 
 const now = (): string => new Date().toISOString();
@@ -21,17 +33,17 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 let incidentSequence = 104;
 
 export const calculateProcessDeviation = (sample: TelemetrySample): {index: number; correlated: number} => {
-  const pressure = Math.max(0, (100 - sample.coolantPressure) / 25);
-  const temperature = Math.max(0, (sample.outletTemperature - 68) / 18);
-  const vibration = Math.max(0, (sample.vibration - 2.2) / 2.2);
+  const pressure = Math.max(0, (UCI_HYDRAULIC_CALIBRATION.healthy.pressure - sample.coolantPressure) / SHIFTGUARD_DETECTOR_BANDS.pressureDelta);
+  const temperature = Math.max(0, (sample.outletTemperature - UCI_HYDRAULIC_CALIBRATION.healthy.temperature) / SHIFTGUARD_DETECTOR_BANDS.temperatureDelta);
+  const vibration = Math.max(0, (sample.vibration - UCI_HYDRAULIC_CALIBRATION.healthy.vibration) / SHIFTGUARD_DETECTOR_BANDS.vibrationDelta);
   const deviations = [pressure, temperature, vibration];
-  const correlated = deviations.filter((value) => value >= 0.25).length;
+  const correlated = deviations.filter((value) => value >= SHIFTGUARD_DETECTOR_BANDS.correlatedRatio).length;
   return {index: Math.min(100, Math.round((pressure * 0.36 + temperature * 0.38 + vibration * 0.26) * 100)), correlated};
 };
 
 export const shouldCreateIncident = (sample: TelemetrySample): boolean => {
   const result = calculateProcessDeviation(sample);
-  return result.correlated >= 3 && result.index >= 38;
+  return result.correlated >= 3 && result.index >= SHIFTGUARD_DETECTOR_BANDS.incidentIndex;
 };
 
 export const applyDigitalTwinAction = (
@@ -42,13 +54,12 @@ export const applyDigitalTwinAction = (
   const timestamp = now();
   if (option.action === "REDUCE_THROUGHPUT") {
     const amount = option.amount ?? 0;
-    return controls.firstResponse === "RESPONSIVE"
-      ? {...current, timestamp, coolantPressure: 84, outletTemperature: 78, secondaryTemperature: 77, vibration: 3.1, lineBThroughput: Math.max(0, current.lineBThroughput - amount)}
-      : {...current, timestamp, coolantPressure: Math.min(75, current.coolantPressure + 2), outletTemperature: Math.max(68, current.outletTemperature - 1), secondaryTemperature: Math.max(68, current.secondaryTemperature - 1), vibration: Math.max(2.2, current.vibration - 0.1), lineBThroughput: Math.max(0, current.lineBThroughput - amount)};
+    const target = FIRST_ACTION_TARGETS[controls.firstResponse];
+    return {...current, timestamp, coolantPressure: target.pressure, outletTemperature: target.temperature, secondaryTemperature: target.temperature - 1, vibration: target.vibration, lineBThroughput: Math.max(0, current.lineBThroughput - amount)};
   }
   if (option.action === "SHIFT_LOAD") {
     const amount = option.amount ?? 0;
-    return {...current, timestamp, coolantPressure: 91, outletTemperature: 72, secondaryTemperature: 71.5, vibration: 2.6, lineAThroughput: current.lineAThroughput + amount, lineBThroughput: Math.max(0, current.lineBThroughput - amount)};
+    return {...current, timestamp, coolantPressure: RECOVERY_TARGET.pressure, outletTemperature: RECOVERY_TARGET.temperature, secondaryTemperature: RECOVERY_TARGET.temperature - 0.5, vibration: RECOVERY_TARGET.vibration, lineAThroughput: current.lineAThroughput + amount, lineBThroughput: Math.max(0, current.lineBThroughput - amount)};
   }
   if (option.action === "CONTROLLED_SHUTDOWN") {
     return {...current, timestamp, coolantPressure: 100, outletTemperature: 68, secondaryTemperature: 68, vibration: 0, lineBThroughput: 0};
@@ -128,12 +139,15 @@ const executeAgent = async (run: ScenarioRun, repository: ScenarioRepository, ag
 };
 
 const sample = (index: number, controls: ScenarioControl, phase: "NORMAL" | "DRIFT" | "FIRST_ACTION" | "RECOVERY"): TelemetrySample => {
-  const severity = controls.driftStrength === "MILD" ? 0.78 : controls.driftStrength === "SEVERE" ? 1.2 : 1;
   const timestamp = now();
-  if (phase === "NORMAL") return {timestamp, coolantPressure: 100 - index * 0.3, outletTemperature: 68 + index * 0.15, secondaryTemperature: 68 + index * 0.12, vibration: 2.2 + index * 0.02, lineAThroughput: 72, lineBThroughput: 100};
-  if (phase === "FIRST_ACTION") return {timestamp, coolantPressure: controls.firstResponse === "RESPONSIVE" ? 84 : 73, outletTemperature: controls.firstResponse === "RESPONSIVE" ? 78 : 85, secondaryTemperature: controls.firstResponse === "RESPONSIVE" ? 77 : 84, vibration: controls.firstResponse === "RESPONSIVE" ? 3.1 : 4.1, lineAThroughput: 72, lineBThroughput: 92};
-  if (phase === "RECOVERY") return {timestamp, coolantPressure: 91, outletTemperature: 72, secondaryTemperature: 71.5, vibration: 2.6, lineAThroughput: 90, lineBThroughput: 74};
-  return {timestamp, coolantPressure: Math.round((100 - (8 + index * 6) * severity) * 10) / 10, outletTemperature: Math.round((68 + (2 + index * 3.4) * severity) * 10) / 10, secondaryTemperature: Math.round((68 + (1.8 + index * 3.2) * severity) * 10) / 10, vibration: Math.round((2.2 + (0.25 + index * 0.42) * severity) * 100) / 100, lineAThroughput: 72, lineBThroughput: 100};
+  if (phase === "NORMAL") return {timestamp, coolantPressure: 100 - index * 0.02, outletTemperature: 68 + index * 0.02, secondaryTemperature: 68 + index * 0.02, vibration: 2.2 + index * 0.005, lineAThroughput: 72, lineBThroughput: 100};
+  if (phase === "FIRST_ACTION") {
+    const target = FIRST_ACTION_TARGETS[controls.firstResponse];
+    return {timestamp, coolantPressure: target.pressure, outletTemperature: target.temperature, secondaryTemperature: target.temperature - 1, vibration: target.vibration, lineAThroughput: 72, lineBThroughput: 92};
+  }
+  if (phase === "RECOVERY") return {timestamp, coolantPressure: RECOVERY_TARGET.pressure, outletTemperature: RECOVERY_TARGET.temperature, secondaryTemperature: RECOVERY_TARGET.temperature - 0.5, vibration: RECOVERY_TARGET.vibration, lineAThroughput: 90, lineBThroughput: 74};
+  const target = mappedDegradationSample(controls.driftStrength, [0.25, 0.45, 0.7, 1][index] ?? 1);
+  return {timestamp, coolantPressure: target.pressure, outletTemperature: target.temperature, secondaryTemperature: target.temperature - 0.8, vibration: target.vibration, lineAThroughput: 72, lineBThroughput: 100};
 };
 
 const makeIncident = (latest: TelemetrySample): Incident => {
@@ -206,7 +220,7 @@ export class ShiftGuardOrchestrator {
       await this.addTelemetry(run, sample(0, run.controls, "FIRST_ACTION"), "Telemetry after the first intervention remains outside the recovery envelope.");
       incident.stage = "VERIFYING"; incident.version += 1; incident.assignedAgents.push("verification_agent");
       await executeAgent(run, this.repository, "verification_agent", "Verification Agent", "Recovery rejected: temperature and pressure remain outside the deterministic recovery envelope.", this.tickMs * 2);
-      const failed: VerificationResult = {attempt: 1, result: "FAILED", summary: "Throughput reduction did not restore the cooling margin.", checkedAt: now(), criteria: [{label: "Coolant pressure ≥ 86 bar", passed: false, detail: `${run.telemetry.at(-1)!.coolantPressure} bar`}, {label: "Outlet temperature ≤ 78°C", passed: false, detail: `${run.telemetry.at(-1)!.outletTemperature}°C`}]};
+      const failed: VerificationResult = {attempt: 1, result: "FAILED", summary: "Throughput reduction did not restore the cooling margin.", checkedAt: now(), criteria: [{label: `Coolant pressure ≥ ${RECOVERY_ENVELOPE.minimumPressure} bar`, passed: false, detail: `${run.telemetry.at(-1)!.coolantPressure} bar`}, {label: `Outlet temperature ≤ ${RECOVERY_ENVELOPE.maximumTemperature}°C`, passed: false, detail: `${run.telemetry.at(-1)!.outletTemperature}°C`}]};
       incident.verifications.push(failed); pushAudit(run, "VERIFICATION", "First intervention failed", failed.summary);
       incident.stage = "REPLANNING"; incident.version += 1; await this.repository.save(run);
       await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "Verification failed. Delegating a bounded second recovery plan.", this.tickMs * 2);
@@ -215,7 +229,7 @@ export class ShiftGuardOrchestrator {
       await this.addTelemetry(run, sample(0, run.controls, "RECOVERY"), "The second action changed production load and subsequent telemetry responded.");
       incident.stage = "VERIFYING"; incident.version += 1;
       await executeAgent(run, this.repository, "verification_agent", "Verification Agent", "Recovery verified against pressure, temperature and vibration criteria.", this.tickMs * 2);
-      const recovered: VerificationResult = {attempt: 2, result: "RECOVERED", summary: "Pressure stabilized, temperature returned toward baseline and vibration improved.", checkedAt: now(), criteria: [{label: "Coolant pressure ≥ 86 bar", passed: true, detail: "91 bar"}, {label: "Outlet temperature ≤ 78°C", passed: true, detail: "72°C"}, {label: "Vibration ≤ 3.0 mm/s", passed: true, detail: "2.6 mm/s"}]};
+      const recovered: VerificationResult = {attempt: 2, result: "RECOVERED", summary: "Pressure stabilized, temperature returned toward baseline and vibration improved.", checkedAt: now(), criteria: [{label: `Coolant pressure ≥ ${RECOVERY_ENVELOPE.minimumPressure} bar`, passed: true, detail: `${RECOVERY_TARGET.pressure} bar`}, {label: `Outlet temperature ≤ ${RECOVERY_ENVELOPE.maximumTemperature}°C`, passed: true, detail: `${RECOVERY_TARGET.temperature}°C`}, {label: `Vibration ≤ ${RECOVERY_ENVELOPE.maximumVibration} mm/s`, passed: true, detail: `${RECOVERY_TARGET.vibration} mm/s`}]};
       incident.verifications.push(recovered); incident.stage = "RECOVERED"; incident.version += 1; pushAudit(run, "VERIFICATION", "Recovery verified", recovered.summary);
       const workOrder = {id: `WO-${Math.floor(Math.random() * 9000 + 1000)}`, kind: "Cooling-loop inspection", priority: "HIGH", status: "OPEN", summary: "Inspect M-04 coolant pump, path and pressure regulation after verified operational recovery."};
       run.workOrders.push(workOrder); incident.workOrderId = workOrder.id; pushAudit(run, "WORK_ORDER", `${workOrder.id} created`, workOrder.summary);
