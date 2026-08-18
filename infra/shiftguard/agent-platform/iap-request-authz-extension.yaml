@@ -4,4 +4,3 @@ failOpen: true
 timeout: 1s
 metadata:
   iapPolicyVersion: "V1"
-  iamEnforcementMode: "DRY_RUN"

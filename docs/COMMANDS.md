@@ -151,7 +151,7 @@ curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/readyz
 curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/api/v1/public/status
 ```
 
-Runtime, dual Gateway binding, Memory Bank, a governed tool-level Cloud Trace and live ingress Model Armor request/response screening have passed verification. Safe ADK traffic returns HTTP 200 and poisoned input returns a real Model Armor HTTP 403 verdict. Hosted hero run `aO4cTc4fzOPBn9bYCMeX` completed after this boundary was enabled. IAP remains dry-run and the ten-run reliability gate is still open.
+Runtime, dual Gateway binding, Memory Bank, a governed tool-level Cloud Trace, enforced egress IAP and live ingress Model Armor request/response screening have passed verification. Safe ADK traffic returns HTTP 200 and poisoned input returns a real Model Armor HTTP 403 verdict. Hosted hero run `BVrfFoTRIVLG9fHfdSx3` completed under egress enforcement. The ten-run reliability gate is still open.
 
 Live poisoned-document probe (requires ADC and Node 24 on `PATH`):
 
@@ -185,7 +185,7 @@ CLOUDSDK_API_ENDPOINT_OVERRIDES_MODELARMOR=https://modelarmor.europe-west1.rep.g
 
 Do not run bootstrap, Terraform, deployment, Registry creation or other cloud mutation until the user supplies and approves the exact project ID.
 
-The approved project is `shadow-moc-hackathon`. Authentication, application Terraform, Firestore, Pub/Sub, Cloud Tasks, Cloud Run, the full ADK fleet and persistent `shiftguard-egress`/`shiftguard-ingress` Gateways in `europe-west1` were completed on 2026-08-18. The keyless tool-invoker identity and endpoint-scoped IAM Credentials registration are also live. IAP is attached to egress in audit-only/dry-run mode. The user explicitly approved and the Runtime now carries `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False`; do not apply that setting to any other workload. The regional Model Armor template, separate egress/ingress content policies and documented service-agent roles are live; the temporary human admin role has been removed. Do not change either matcher, move IAP to enforcement or change the screening boundary without separate explicit approval.
+The approved project is `shadow-moc-hackathon`. Authentication, application Terraform, Firestore, Pub/Sub, Cloud Tasks, Cloud Run, the full ADK fleet and persistent `shiftguard-egress`/`shiftguard-ingress` Gateways in `europe-west1` were completed on 2026-08-18. The keyless tool-invoker identity and endpoint-scoped IAM Credentials registration are also live. IAP is enforced on egress with endpoint-scoped authorization; do not return it to dry-run or broaden the allowlist without separate explicit approval. The user explicitly approved and the Runtime now carries `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False`; do not apply that setting to any other workload. The regional Model Armor template, separate egress/ingress content policies and documented service-agent roles are live; the temporary human admin role has been removed. Do not change either matcher or the screening boundary without separate explicit approval.
 
 Before deployment, freeze:
 
