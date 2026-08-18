@@ -150,13 +150,30 @@ curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/readyz
 curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/api/v1/public/status
 ```
 
-Runtime, Gateway, Memory Bank and a governed tool-level Cloud Trace have passed live verification. Model Armor remains pending. Do not claim full Fleet compliance until Model Armor passes, IAP is reverified in enforcement mode and the hosted reliability suite succeeds.
+Runtime, Gateway, Memory Bank, a governed tool-level Cloud Trace and direct live Model Armor blocking have passed verification. The Model Armor content policy is attached to Gateway, but Gateway callout execution remains pending its documented service-agent roles. Do not claim full Fleet compliance until that path passes, IAP is reverified in enforcement mode and the hosted reliability suite succeeds.
+
+Live poisoned-document probe (requires ADC and Node 24 on `PATH`):
+
+```bash
+export GOOGLE_CLOUD_PROJECT=shadow-moc-hackathon
+export SHADOW_MOC_MODEL_ARMOR_LOCATION=europe-west1
+export SHADOW_MOC_MODEL_ARMOR_TEMPLATE=projects/shadow-moc-hackathon/locations/europe-west1/templates/shiftguard-prompt-guard
+npm run probe:model-armor
+```
+
+The expected result is `allowed: false`. Model Armor CRUD commands must target the regional endpoint explicitly because gcloud 580 otherwise selected the US regional endpoint on this machine:
+
+```bash
+CLOUDSDK_API_ENDPOINT_OVERRIDES_MODELARMOR=https://modelarmor.europe-west1.rep.googleapis.com/ \
+  /usr/local/share/google-cloud-sdk/bin/gcloud model-armor templates describe shiftguard-prompt-guard \
+  --project=shadow-moc-hackathon --location=europe-west1
+```
 
 ## Cloud stop point
 
 Do not run bootstrap, Terraform, deployment, Registry creation or other cloud mutation until the user supplies and approves the exact project ID.
 
-The approved project is `shadow-moc-hackathon`. Authentication, application Terraform, Firestore, Pub/Sub, Cloud Tasks, Cloud Run, the full ADK fleet and the persistent `shiftguard-egress` Agent-to-Anywhere Gateway in `europe-west1` were completed on 2026-08-18. The keyless tool-invoker identity and endpoint-scoped IAM Credentials registration are also live. IAP is attached in audit-only/dry-run mode. The user explicitly approved and the Runtime now carries `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False`; do not apply that setting to any other workload. Do not move IAP to enforcement or grant Model Armor administration without separate explicit approval.
+The approved project is `shadow-moc-hackathon`. Authentication, application Terraform, Firestore, Pub/Sub, Cloud Tasks, Cloud Run, the full ADK fleet and the persistent `shiftguard-egress` Agent-to-Anywhere Gateway in `europe-west1` were completed on 2026-08-18. The keyless tool-invoker identity and endpoint-scoped IAM Credentials registration are also live. IAP is attached in audit-only/dry-run mode. The user explicitly approved and the Runtime now carries `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False`; do not apply that setting to any other workload. The regional Model Armor template and Gateway content policy are live; the temporary human admin role has been removed. Do not move IAP to enforcement or add the remaining Service Extensions callout roles without separate explicit approval.
 
 Before deployment, freeze:
 

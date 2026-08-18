@@ -28,6 +28,7 @@
     "verify": "npm run typecheck && npm run test && npm run build",
     "doctor": "node scripts/doctor.mjs",
     "doctor:agent-platform": "node scripts/doctor-agent-platform.mjs",
+    "probe:model-armor": "node --import tsx scripts/probe-model-armor.ts",
     "bootstrap:gcp": "node scripts/bootstrap-gcp.mjs",
     "seed:gcp": "node scripts/seed-gcp.mjs",
     "start": "npm run start -w @shadow-moc/web-api"

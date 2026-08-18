@@ -1,0 +1,18 @@
+name: shiftguard-model-armor-policy
+target:
+  resources:
+    - projects/shadow-moc-hackathon/locations/europe-west1/agentGateways/shiftguard-egress
+policyProfile: CONTENT_AUTHZ
+action: CUSTOM
+customProvider:
+  authzExtension:
+    resources:
+      - projects/shadow-moc-hackathon/locations/europe-west1/authzExtensions/shiftguard-model-armor-authz
+httpRules:
+  - to:
+      operations:
+        - paths:
+            - prefix: /
+    when: >
+      request.headers['content-type'] == 'application/json' ||
+      request.headers['content-type'].startsWith('text/')
