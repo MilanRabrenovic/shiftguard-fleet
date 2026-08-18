@@ -4,7 +4,8 @@
 - Judge freedom is intentionally bounded to known synthetic physics. The Incident Lab composes six disturbance dimensions and timing, but it is not an arbitrary factory builder or a real process simulator.
 - Automatic actions mutate only simulator state.
 - Process Deviation Index is a deterministic visualization of normalized deviations, not accident probability.
-- Recorded agents demonstrate workflow and boundaries, not live Gemini quality.
+- Recorded agents use telemetry-driven deterministic heuristics. They demonstrate causal workflow, wrong-action failure, replanning, approval, verification and trust boundaries, but not live Gemini investigation/planning quality.
+- The causal action model is intentionally small and deterministic. It is designed to make actions independently testable, not to reproduce a real hydraulic plant.
 - The Google managed Fleet stack has not been provisioned or verified.
 - Isolated ShiftGuard Terraform is formatted and provider-validated but has not been planned or applied. The legacy Terraform remains pre-pivot and must not be used for ShiftGuard.
 - No real PLC, SCADA, CMMS, ERP or industrial hardware integration exists.

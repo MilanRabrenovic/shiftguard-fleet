@@ -66,6 +66,17 @@ const PRESET_DISTURBANCES: Record<Exclude<ScenarioControl["scenario"], "CUSTOM_C
 export const disturbanceProfileForControls = (controls: ScenarioControl): DisturbanceProfile =>
   controls.scenario === "CUSTOM_COMPOSITE" ? {...DEFAULT_CUSTOM_DISTURBANCE, ...controls.custom} : PRESET_DISTURBANCES[controls.scenario];
 
+export const physicalCauseForControls = (controls: ScenarioControl): string => {
+  const profile = disturbanceProfileForControls(controls);
+  const ranked = [
+    {cause: "Cooling-loop degradation", strength: profile.coolingLossPercent / 80},
+    {cause: "Coolant-flow restriction", strength: profile.flowRestrictionPercent / 40},
+    {cause: "Internal pump leakage", strength: profile.pumpLeakagePercent / 40},
+    {cause: "Delayed coolant-valve response", strength: profile.valveLagMs / 600}
+  ].sort((a, b) => b.strength - a.strength);
+  return ranked[0]!.cause;
+};
+
 const severityMultiplier = (strength: ScenarioControl["driftStrength"]): number => strength === "MILD" ? 0.75 : strength === "SEVERE" ? 1.18 : 1;
 const round = (value: number, digits = 2): number => Number(value.toFixed(digits));
 
@@ -116,22 +127,77 @@ export const shouldCreateIncident = (sample: TelemetrySample): boolean => {
 export const applyDigitalTwinAction = (
   current: TelemetrySample,
   option: RecoveryOption,
-  controls: ScenarioControl
+  controls: ScenarioControl,
+  context: {progress?: number} = {}
 ): TelemetrySample => {
   const timestamp = now();
+  const cause = physicalCauseForControls(controls);
+  const progress = Math.max(0, Math.min(1, context.progress ?? 1));
+  const toward = (from: number, to: number): number => round(from + (to - from) * progress, 2);
+  const withTarget = (target: Partial<TelemetrySample>): TelemetrySample => ({
+    ...current,
+    timestamp,
+    ...Object.fromEntries(Object.entries(target).map(([key, value]) => [key, typeof value === "number" ? toward(Number(current[key as keyof TelemetrySample] ?? value), value) : value]))
+  });
   if (option.action === "REDUCE_THROUGHPUT") {
     const amount = option.amount ?? 0;
-    const target = FIRST_ACTION_TARGETS[controls.firstResponse];
-    return {...current, timestamp, coolantPressure: target.pressure, outletTemperature: target.temperature, secondaryTemperature: target.temperature - 1, vibration: target.vibration, lineBThroughput: Math.max(0, current.lineBThroughput - amount)};
+    if (cause === "Cooling-loop degradation") {
+      const target = controls.firstResponse === "RESPONSIVE" ? {pressure: 96.8, temperature: 73.2, vibration: 2.3} : FIRST_ACTION_TARGETS.RESISTANT;
+      return withTarget({coolantPressure: target.pressure, outletTemperature: target.temperature, secondaryTemperature: target.temperature - 0.6, vibration: target.vibration, lineBThroughput: Math.max(0, current.lineBThroughput - amount)});
+    }
+    if (cause === "Internal pump leakage") return withTarget({coolantPressure: current.coolantPressure + 1.2, outletTemperature: current.outletTemperature - 1.8, secondaryTemperature: current.secondaryTemperature - 1.8, vibration: current.vibration - 0.08, pumpLeakageIndex: Math.max(0, (current.pumpLeakageIndex ?? 0) - 0.12), lineBThroughput: Math.max(0, current.lineBThroughput - amount)});
+    if (cause === "Coolant-flow restriction") return withTarget({coolantPressure: current.coolantPressure + 1.4, outletTemperature: current.outletTemperature - 1.5, secondaryTemperature: current.secondaryTemperature - 1.5, vibration: current.vibration - 0.03, coolantFlow: (current.coolantFlow ?? 10.16) + 0.3, lineBThroughput: Math.max(0, current.lineBThroughput - amount)});
+    return withTarget({coolantPressure: current.coolantPressure + 1, outletTemperature: current.outletTemperature - 1.2, secondaryTemperature: current.secondaryTemperature - 1.2, vibration: current.vibration - 0.03, valveResponseLagMs: Math.max(0, (current.valveResponseLagMs ?? 0) - 60), lineBThroughput: Math.max(0, current.lineBThroughput - amount)});
   }
   if (option.action === "SHIFT_LOAD") {
     const amount = option.amount ?? 0;
-    return {...current, timestamp, coolantPressure: RECOVERY_TARGET.pressure, outletTemperature: RECOVERY_TARGET.temperature, secondaryTemperature: RECOVERY_TARGET.temperature - 0.5, vibration: RECOVERY_TARGET.vibration, lineAThroughput: current.lineAThroughput + amount, lineBThroughput: Math.max(0, current.lineBThroughput - amount)};
+    const target = cause === "Cooling-loop degradation" ? RECOVERY_TARGET : {pressure: current.coolantPressure + 2.4, temperature: current.outletTemperature - 3.2, vibration: current.vibration - 0.12};
+    return withTarget({coolantPressure: target.pressure, outletTemperature: target.temperature, secondaryTemperature: target.temperature - 0.5, vibration: target.vibration, lineAThroughput: current.lineAThroughput + amount, lineBThroughput: Math.max(0, current.lineBThroughput - amount)});
+  }
+  if (option.action === "OPEN_COOLANT_BYPASS") {
+    const effective = cause === "Coolant-flow restriction" || cause === "Delayed coolant-valve response";
+    return withTarget(effective
+      ? {coolantPressure: 97.1, outletTemperature: 72.4, secondaryTemperature: 72, vibration: 2.28, coolantFlow: 9.8, valveResponseLagMs: 105}
+      : {coolantPressure: current.coolantPressure + 1.2, outletTemperature: current.outletTemperature - 1.4, secondaryTemperature: current.secondaryTemperature - 1.4, vibration: current.vibration - 0.04});
+  }
+  if (option.action === "SWITCH_BACKUP_PUMP") {
+    return withTarget({coolantPressure: 97.4, outletTemperature: 72.2, secondaryTemperature: 71.8, vibration: 2.26, coolantFlow: 9.75, pumpLeakageIndex: 0.08, valveResponseLagMs: 80});
+  }
+  if (option.action === "RESET_VALVE_CONTROLLER") {
+    const responsive = controls.firstResponse === "RESPONSIVE";
+    return withTarget(responsive
+      ? {coolantPressure: 96.9, outletTemperature: 73, secondaryTemperature: 72.5, vibration: 2.29, coolantFlow: 9.55, valveResponseLagMs: 120}
+      : {coolantPressure: current.coolantPressure + 1.5, outletTemperature: current.outletTemperature - 2, secondaryTemperature: current.secondaryTemperature - 2, vibration: current.vibration - 0.05, coolantFlow: (current.coolantFlow ?? 10.16) + 0.35, valveResponseLagMs: Math.max(240, (current.valveResponseLagMs ?? 0) - 150)});
   }
   if (option.action === "CONTROLLED_SHUTDOWN") {
-    return {...current, timestamp, coolantPressure: 100, outletTemperature: 68, secondaryTemperature: 68, vibration: 0, lineBThroughput: 0};
+    return withTarget({coolantPressure: 100, outletTemperature: 68, secondaryTemperature: 68, vibration: 0, coolantFlow: 0, valveResponseLagMs: 0, lineBThroughput: 0});
   }
   return {...current, timestamp};
+};
+
+export const verifyRecoveryWindow = (before: TelemetrySample, window: TelemetrySample[], attempt: number, cause: string, action: RecoveryOption["action"]): VerificationResult => {
+  const latest = window.at(-1) ?? before;
+  const common = [
+    {label: `Coolant pressure ≥ ${RECOVERY_ENVELOPE.minimumPressure} bar`, passed: latest.coolantPressure >= RECOVERY_ENVELOPE.minimumPressure, detail: `${latest.coolantPressure} bar`},
+    {label: `Outlet temperature ≤ ${RECOVERY_ENVELOPE.maximumTemperature}°C`, passed: latest.outletTemperature <= RECOVERY_ENVELOPE.maximumTemperature, detail: `${latest.outletTemperature}°C`},
+    {label: `Vibration ≤ ${RECOVERY_ENVELOPE.maximumVibration} mm/s`, passed: latest.vibration <= RECOVERY_ENVELOPE.maximumVibration, detail: `${latest.vibration} mm/s`}
+  ];
+  const specific = action === "CONTROLLED_SHUTDOWN"
+    ? [{label: "Line B is in a verified stopped state", passed: latest.lineBThroughput === 0, detail: `${latest.lineBThroughput}% load`}]
+    : cause === "Coolant-flow restriction"
+      ? [{label: "Coolant flow ≥ 9.2 l/min", passed: (latest.coolantFlow ?? 0) >= 9.2, detail: `${latest.coolantFlow ?? 0} l/min`}]
+      : cause === "Internal pump leakage"
+        ? [{label: "Pump leakage index ≤ 0.25", passed: (latest.pumpLeakageIndex ?? 1) <= 0.25, detail: `${latest.pumpLeakageIndex ?? 1}`}]
+        : cause === "Delayed coolant-valve response"
+          ? [{label: "Valve response lag ≤ 180 ms", passed: (latest.valveResponseLagMs ?? Number.POSITIVE_INFINITY) <= 180, detail: `${latest.valveResponseLagMs ?? "unknown"} ms`}]
+          : [];
+  const stable = window.length >= 2 && calculateProcessDeviation(window.at(-1)!).index <= calculateProcessDeviation(window.at(-2)!).index;
+  const criteria = [...common, ...specific, {label: "Two-sample trend is stable or improving", passed: stable, detail: `${window.length} post-action samples`}];
+  const recovered = criteria.every((criterion) => criterion.passed);
+  const improvement = calculateProcessDeviation(before).index - calculateProcessDeviation(latest).index;
+  const canStabilizeWithoutRecovery = cause === "Internal pump leakage" || cause === "Coolant-flow restriction";
+  const result: VerificationResult["result"] = recovered ? "RECOVERED" : canStabilizeWithoutRecovery && improvement >= 12 ? "PARTIAL" : "FAILED";
+  return {attempt, result, summary: recovered ? (action === "CONTROLLED_SHUTDOWN" ? "Human-approved safe shutdown was independently verified." : "The post-action telemetry window satisfies every deterministic recovery criterion.") : result === "PARTIAL" ? "Telemetry improved, but at least one recovery criterion remains unmet." : "The intervention did not produce a sufficient measured response.", checkedAt: now(), criteria};
 };
 
 export interface ActionPolicyInput {
@@ -154,6 +220,7 @@ export const evaluateActionPolicy = (input: ActionPolicyInput): ActionPolicyResu
   if (!["POLICY_CHECK", "REPLANNING"].includes(input.incident.stage)) return {allowed: false, decision: "FORBIDDEN", reason: `Action is not permitted while incident is ${input.incident.stage}.`};
   if (input.option.action === "REDUCE_THROUGHPUT" && (input.option.amount ?? 0) > 12) return {allowed: false, decision: "FORBIDDEN", reason: "Throughput reduction exceeds the autonomous envelope."};
   if (input.option.action === "SHIFT_LOAD" && (input.option.amount ?? 0) > 20) return {allowed: false, decision: "FORBIDDEN", reason: "Load shift exceeds the autonomous envelope."};
+  if (input.option.policy === "FORBIDDEN") return {allowed: false, decision: "FORBIDDEN", reason: "The proposed action is incompatible with the investigated failure pattern."};
   if (input.option.risk === "HIGH") return input.approved
     ? {allowed: true, decision: "ALLOWED", reason: "High-risk action has explicit human approval."}
     : {allowed: false, decision: "REQUIRES_APPROVAL", reason: "High-risk action requires supervisor approval."};
@@ -165,6 +232,7 @@ export interface ScenarioRepository {
   get(runId: string): Promise<ScenarioRun | null>;
   save(run: ScenarioRun): Promise<void>;
   reset(runId: string): Promise<ScenarioRun | null>;
+  findByIncidentId(incidentId: string): Promise<ScenarioRun | null>;
 }
 
 export type RunListener = (run: ScenarioRun) => void;
@@ -189,6 +257,10 @@ export class InMemoryScenarioRepository implements ScenarioRepository {
     const reset: ScenarioRun = {...current, status: "READY", updatedAt: now(), telemetry: [], incident: null, executions: [], audit: [], workOrders: [], memories: []};
     await this.save(reset); return structuredClone(reset);
   }
+  public async findByIncidentId(incidentId: string): Promise<ScenarioRun | null> {
+    for (const run of this.runs.values()) if (run.incident?.id === incidentId) return structuredClone(run);
+    return null;
+  }
   public subscribe(runId: string, listener: RunListener): () => void {
     const listeners = this.listeners.get(runId) ?? new Set<RunListener>(); listeners.add(listener); this.listeners.set(runId, listeners);
     return () => listeners.delete(listener);
@@ -205,14 +277,9 @@ const executeAgent = async (run: ScenarioRun, repository: ScenarioRepository, ag
   await sleep(delay); execution.status = "COMPLETED"; execution.summary = summary; execution.completedAt = now(); pushAudit(run, agent === "deterministic_policy" ? "POLICY" : "AGENT", `${label} completed`, summary); await repository.save(run);
 };
 
-const sample = (index: number, controls: ScenarioControl, phase: "NORMAL" | "DRIFT" | "FIRST_ACTION" | "RECOVERY"): TelemetrySample => {
+const sample = (index: number, controls: ScenarioControl, phase: "NORMAL" | "DRIFT"): TelemetrySample => {
   const timestamp = now();
   if (phase === "NORMAL") return {timestamp, coolantPressure: 100 - index * 0.02, outletTemperature: 68 + index * 0.02, secondaryTemperature: 68 + index * 0.02, vibration: 2.2 + index * 0.005, coolantFlow: 10.16 - index * 0.002, pumpLeakageIndex: 0, valveResponseLagMs: 20, lineAThroughput: 72, lineBThroughput: 100};
-  if (phase === "FIRST_ACTION") {
-    const target = FIRST_ACTION_TARGETS[controls.firstResponse];
-    return {timestamp, coolantPressure: target.pressure, outletTemperature: target.temperature, secondaryTemperature: target.temperature - 1, vibration: target.vibration, coolantFlow: 8.8, pumpLeakageIndex: 0.18, valveResponseLagMs: 120, lineAThroughput: 72, lineBThroughput: 92};
-  }
-  if (phase === "RECOVERY") return {timestamp, coolantPressure: RECOVERY_TARGET.pressure, outletTemperature: RECOVERY_TARGET.temperature, secondaryTemperature: RECOVERY_TARGET.temperature - 0.5, vibration: RECOVERY_TARGET.vibration, coolantFlow: 9.7, pumpLeakageIndex: 0.08, valveResponseLagMs: 70, lineAThroughput: 90, lineBThroughput: 74};
   const profile = disturbanceProfileForControls(controls);
   const step = index + 1;
   const processProgress = step < profile.processOnsetStep ? 0 : (step - profile.processOnsetStep + 1) / (5 - profile.processOnsetStep);
@@ -246,22 +313,87 @@ const makeIncident = (latest: TelemetrySample): Incident => {
   return {id: `INC-${incidentSequence++}`, machineId: "M-04", stage: "DETECTED", detectedAt: now(), updatedAt: now(), version: 0, processDeviationIndex: deviation.index, correlatedDeviations: deviation.correlated, projectedThresholdMinutes: 34, summary: "Correlated hydraulic pressure, temperature and vibration drift detected on Primary Press B.", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], actions: [], verifications: [], assignedAgents: []};
 };
 
-const recoveryOptions = (): RecoveryOption[] => [
-  {id: "option-throughput", label: "Reduce Line B throughput by 8%", action: "REDUCE_THROUGHPUT", amount: 8, risk: "LOW", expectedResponse: "Lower heat input while preserving production", policy: "ALLOWED"},
-  {id: "option-shift", label: "Shift 18% load to Line A", action: "SHIFT_LOAD", amount: 18, risk: "LOW", expectedResponse: "Reduce M-04 duty cycle and restore coolant margin", policy: "ALLOWED"},
-  {id: "option-shutdown", label: "Controlled shutdown of M-04", action: "CONTROLLED_SHUTDOWN", risk: "HIGH", expectedResponse: "Stop process heat generation", policy: "REQUIRES_APPROVAL"}
-];
+const throughputOption = (): RecoveryOption => ({id: "option-throughput", label: "Reduce Line B throughput by 8%", action: "REDUCE_THROUGHPUT", amount: 8, risk: "LOW", expectedResponse: "Reduce heat and hydraulic demand while preserving production", policy: "ALLOWED"});
+const shutdownOption = (): RecoveryOption => ({id: "option-shutdown", label: "Controlled shutdown of M-04", action: "CONTROLLED_SHUTDOWN", risk: "HIGH", expectedResponse: "Move the affected line into a verified safe stopped state", policy: "REQUIRES_APPROVAL"});
+
+export const recoveryOptionsFor = (cause: string, latest: TelemetrySample): RecoveryOption[] => {
+  if (cause === "Coolant-flow restriction") return [
+    throughputOption(),
+    {id: "option-bypass", label: "Open the validated coolant bypass", action: "OPEN_COOLANT_BYPASS", risk: "MEDIUM", expectedResponse: "Restore coolant flow around the restricted branch", policy: "ALLOWED"},
+    shutdownOption()
+  ];
+  if (cause === "Delayed coolant-valve response") return [
+    {id: "option-valve-reset", label: "Reset the redundant valve controller", action: "RESET_VALVE_CONTROLLER", risk: "LOW", expectedResponse: "Restore bounded valve response without stopping production", policy: "ALLOWED"},
+    {id: "option-bypass", label: "Open the validated coolant bypass", action: "OPEN_COOLANT_BYPASS", risk: "MEDIUM", expectedResponse: "Isolate the lagging valve path and restore flow", policy: "ALLOWED"},
+    shutdownOption()
+  ];
+  if (cause === "Internal pump leakage") {
+    const severeLeakage = (latest.pumpLeakageIndex ?? 0) >= 0.72;
+    return severeLeakage
+      ? [throughputOption(), shutdownOption()]
+      : [throughputOption(), {id: "option-backup-pump", label: "Switch to the validated standby pump", action: "SWITCH_BACKUP_PUMP", risk: "MEDIUM", expectedResponse: "Isolate the leaking pump and restore pressure from standby equipment", policy: "ALLOWED"}, shutdownOption()];
+  }
+  return [
+    throughputOption(),
+    {id: "option-shift", label: "Shift 18% load to Line A", action: "SHIFT_LOAD", amount: 18, risk: "LOW", expectedResponse: "Reduce M-04 thermal duty and restore cooling margin", policy: "ALLOWED"},
+    shutdownOption()
+  ];
+};
+
+const settlingSamplesFor = (option: RecoveryOption, controls: ScenarioControl): number => {
+  if (option.action === "SWITCH_BACKUP_PUMP") return 4;
+  if (option.action === "SHIFT_LOAD" || option.action === "OPEN_COOLANT_BYPASS") return 3;
+  if (option.action === "CONTROLLED_SHUTDOWN") return 3;
+  if (option.action === "RESET_VALVE_CONTROLLER") return controls.firstResponse === "RESPONSIVE" ? 2 : 3;
+  return controls.firstResponse === "RESPONSIVE" ? 3 : 2;
+};
+
+const workOrderFor = (cause: string, escalated: boolean) => ({
+  id: `WO-${Math.floor(Math.random() * 9000 + 1000)}`,
+  kind: cause === "Internal pump leakage" ? "Pump inspection" : cause === "Delayed coolant-valve response" ? "Valve-control inspection" : cause === "Coolant-flow restriction" ? "Coolant-path inspection" : "Cooling-system inspection",
+  priority: escalated ? "CRITICAL" : "HIGH",
+  status: "OPEN",
+  summary: escalated ? `M-04 requires human intervention; autonomous recovery did not establish a verified operating state. Investigated pattern: ${cause}.` : `Inspect M-04 after verified operational recovery. Investigated pattern: ${cause}.`
+});
 
 export class ShiftGuardOrchestrator {
   private readonly active = new Set<string>();
   private readonly actionKeys = new Set<string>();
   public constructor(private readonly repository: ScenarioRepository, private readonly tickMs = 280) {}
+  private delay(run: ScenarioRun, multiplier = 1): number {return this.tickMs * (run.controls.speed === "NORMAL" ? 2.5 : 1) * multiplier;}
 
   public async start(runId: string): Promise<void> {
     if (this.active.has(runId)) return;
     const run = await this.repository.get(runId); if (!run || run.status !== "READY") throw new Error("Scenario run is not ready.");
     this.active.add(runId); run.status = "RUNNING"; pushAudit(run, "TELEMETRY", "Autonomous monitoring started", "The simulator is publishing operational measurements. No chat prompt started this workflow."); await this.repository.save(run);
     void this.execute(run).finally(() => this.active.delete(runId));
+  }
+
+  public async approveAction(incidentId: string, actionId: string, approvedBy: string): Promise<ScenarioRun> {
+    const run = await this.repository.findByIncidentId(incidentId);
+    if (!run?.incident || run.status !== "AWAITING_APPROVAL") throw new Error("Incident is not awaiting human approval.");
+    const incident = run.incident; const action = incident.actions.find((item) => item.id === actionId); const option = incident.options.find((item) => item.id === action?.optionId);
+    if (!action || !option || action.status !== "PROPOSED") throw new Error("Pending action was not found.");
+    incident.stage = "POLICY_CHECK"; incident.version += 1;
+    const policy = evaluateActionPolicy({agent: action.requestedBy, incident, option, idempotencyKey: action.idempotencyKey, existingKeys: this.actionKeys, expectedVersion: incident.version, approved: true});
+    if (!policy.allowed) throw new Error(policy.reason);
+    action.status = "EXECUTED"; action.policy = "ALLOWED"; action.approvedBy = approvedBy; action.executedAt = now(); this.actionKeys.add(action.idempotencyKey); incident.recoveryAttempts += 1; incident.stage = "EXECUTING"; incident.version += 1; run.status = "RUNNING";
+    pushAudit(run, "POLICY", "Human-approved action authorized", `${approvedBy} approved ${option.label}; deterministic policy revalidated state, risk and idempotency.`); await this.repository.save(run);
+    const cause = incident.hypotheses[0]?.cause ?? "Unknown hydraulic deviation"; const before = run.telemetry.at(-1)!; const window = await this.appendActionWindow(run, before, option, cause);
+    incident.stage = "VERIFYING"; incident.version += 1; await executeAgent(run, this.repository, "verification_agent", "Verification Agent", "Measuring the human-approved action against deterministic criteria.", this.delay(run, 2));
+    const verification = verifyRecoveryWindow(before, window, incident.recoveryAttempts, cause, option.action); incident.verifications.push(verification); pushAudit(run, "VERIFICATION", verification.result === "RECOVERED" ? "Approved action verified" : "Approved action did not recover", verification.summary);
+    if (verification.result === "RECOVERED") await this.finalizeRecovery(run, cause, option.action === "CONTROLLED_SHUTDOWN" ? "Human-approved safe shutdown" : option.label);
+    else await this.escalate(run, cause, "The approved action did not establish a verified state.");
+    return (await this.repository.get(run.id))!;
+  }
+
+  public async rejectAction(incidentId: string, actionId: string, rejectedBy: string): Promise<ScenarioRun> {
+    const run = await this.repository.findByIncidentId(incidentId);
+    if (!run?.incident || run.status !== "AWAITING_APPROVAL") throw new Error("Incident is not awaiting human approval.");
+    const action = run.incident.actions.find((item) => item.id === actionId); if (!action || action.status !== "PROPOSED") throw new Error("Pending action was not found.");
+    action.status = "REJECTED"; action.approvedBy = rejectedBy; pushAudit(run, "POLICY", "Human rejected proposed action", `${rejectedBy} rejected ${action.label}. No simulator mutation occurred.`);
+    await this.escalate(run, run.incident.hypotheses[0]?.cause ?? "Unknown hydraulic deviation", "The proposed high-risk action was rejected by a human.");
+    return (await this.repository.get(run.id))!;
   }
 
   private async addTelemetry(run: ScenarioRun, value: TelemetrySample, detail: string): Promise<void> {
@@ -273,7 +405,7 @@ export class ShiftGuardOrchestrator {
       run.incident.correlatedDeviations = deviation.correlated;
       run.incident.updatedAt = now();
     }
-    pushAudit(run, "TELEMETRY", "Telemetry received", detail); await this.repository.save(run); await sleep(this.tickMs);
+    pushAudit(run, "TELEMETRY", "Telemetry received", detail); await this.repository.save(run); await sleep(this.delay(run));
   }
 
   private async execute(run: ScenarioRun): Promise<void> {
@@ -289,59 +421,83 @@ export class ShiftGuardOrchestrator {
       if (!run.incident) {run.status = "COMPLETED"; pushAudit(run, "INCIDENT", "No incident created", "Drift remained below the deterministic correlated-deviation threshold."); return await this.repository.save(run);}
       const incident = run.incident;
       incident.stage = "TRIAGING"; incident.version += 1; incident.assignedAgents = ["incident_coordinator"];
-      await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "Correlated evidence warrants specialist process investigation.", this.tickMs * 2);
+      await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "Correlated evidence warrants specialist process investigation.", this.delay(run, 2));
       incident.stage = "INVESTIGATING"; incident.version += 1; incident.assignedAgents.push("process_investigator");
       const assessment = assessTelemetryPattern(run.telemetry);
-      await executeAgent(run, this.repository, "process_investigator", "Process Investigator", assessment.summary, this.tickMs * 2);
+      await executeAgent(run, this.repository, "process_investigator", "Process Investigator", assessment.summary, this.delay(run, 2));
       incident.summary = assessment.summary;
       incident.evidence = assessment.evidence;
       incident.hypotheses = assessment.hypotheses;
-      incident.stage = "PLANNING"; incident.version += 1; incident.assignedAgents.push("recovery_planner");
-      await executeAgent(run, this.repository, "recovery_planner", "Recovery Planner", "Compared throughput reduction, load transfer and controlled shutdown.", this.tickMs * 2);
-      incident.options = recoveryOptions();
-      await this.applyOption(run, incident.options[0]!, 1);
-      await this.addTelemetry(run, sample(0, run.controls, "FIRST_ACTION"), "Telemetry after the first intervention remains outside the recovery envelope.");
-      incident.stage = "VERIFYING"; incident.version += 1; incident.assignedAgents.push("verification_agent");
-      await executeAgent(run, this.repository, "verification_agent", "Verification Agent", "Recovery rejected: temperature and pressure remain outside the deterministic recovery envelope.", this.tickMs * 2);
-      const failed: VerificationResult = {attempt: 1, result: "FAILED", summary: "Throughput reduction did not restore the cooling margin.", checkedAt: now(), criteria: [{label: `Coolant pressure ≥ ${RECOVERY_ENVELOPE.minimumPressure} bar`, passed: false, detail: `${run.telemetry.at(-1)!.coolantPressure} bar`}, {label: `Outlet temperature ≤ ${RECOVERY_ENVELOPE.maximumTemperature}°C`, passed: false, detail: `${run.telemetry.at(-1)!.outletTemperature}°C`}]};
-      incident.verifications.push(failed); pushAudit(run, "VERIFICATION", "First intervention failed", failed.summary);
-      incident.stage = "REPLANNING"; incident.version += 1; await this.repository.save(run);
-      await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "Verification failed. Delegating a bounded second recovery plan.", this.tickMs * 2);
-      await executeAgent(run, this.repository, "recovery_planner", "Recovery Planner", "Selected an 18% load transfer to Line A after the first action failed.", this.tickMs * 2);
-      await this.applyOption(run, incident.options[1]!, 2);
-      await this.addTelemetry(run, sample(0, run.controls, "RECOVERY"), "The second action changed production load and subsequent telemetry responded.");
-      incident.stage = "VERIFYING"; incident.version += 1;
-      await executeAgent(run, this.repository, "verification_agent", "Verification Agent", "Recovery verified against pressure, temperature and vibration criteria.", this.tickMs * 2);
-      const recovered: VerificationResult = {attempt: 2, result: "RECOVERED", summary: "Pressure stabilized, temperature returned toward baseline and vibration improved.", checkedAt: now(), criteria: [{label: `Coolant pressure ≥ ${RECOVERY_ENVELOPE.minimumPressure} bar`, passed: true, detail: `${RECOVERY_TARGET.pressure} bar`}, {label: `Outlet temperature ≤ ${RECOVERY_ENVELOPE.maximumTemperature}°C`, passed: true, detail: `${RECOVERY_TARGET.temperature}°C`}, {label: `Vibration ≤ ${RECOVERY_ENVELOPE.maximumVibration} mm/s`, passed: true, detail: `${RECOVERY_TARGET.vibration} mm/s`}]};
-      incident.verifications.push(recovered); incident.stage = "RECOVERED"; incident.version += 1; pushAudit(run, "VERIFICATION", "Recovery verified", recovered.summary);
-      const workOrder = {id: `WO-${Math.floor(Math.random() * 9000 + 1000)}`, kind: "Hydraulic-system inspection", priority: "HIGH", status: "OPEN", summary: `Inspect M-04 after verified operational recovery. Investigated pattern: ${assessment.cause}.`};
-      run.workOrders.push(workOrder); incident.workOrderId = workOrder.id; pushAudit(run, "WORK_ORDER", `${workOrder.id} created`, workOrder.summary);
-      incident.stage = "RESOLVED"; incident.version += 1;
-      const memory = {id: uid("memory"), status: "VERIFIED" as const, cause: `${assessment.cause} supported by correlated telemetry`, intervention: "8% throughput reduction failed; 18% load transfer succeeded", outcome: "Recovery verified before memory promotion"};
-      run.memories.push(memory); incident.memoryId = memory.id; pushAudit(run, "MEMORY", "Verified incident memory promoted", "Only the independently verified resolution was promoted; hypotheses were not stored as facts.");
-      run.status = "COMPLETED"; await this.repository.save(run);
+      await this.executeRecoveryCycle(run, assessment.cause);
     } catch (error) {
       run.status = "FAILED"; if (run.incident) run.incident.stage = "FAILED"; pushAudit(run, "INCIDENT", "Workflow failed", error instanceof Error ? error.message : "Unknown workflow failure"); await this.repository.save(run);
     }
   }
 
-  private async applyOption(run: ScenarioRun, option: RecoveryOption, attempt: number): Promise<void> {
+  private async executeRecoveryCycle(run: ScenarioRun, cause: string): Promise<void> {
+    const incident = run.incident!; incident.stage = "PLANNING"; incident.version += 1; incident.assignedAgents.push("recovery_planner"); incident.options = recoveryOptionsFor(cause, run.telemetry.at(-1)!);
+    await executeAgent(run, this.repository, "recovery_planner", "Recovery Planner", `Compared ${incident.options.length} cause-specific interventions for ${cause}.`, this.delay(run, 2));
+    for (let attempt = 1; attempt <= Math.min(2, incident.options.length); attempt += 1) {
+      const option = incident.options[attempt - 1]!;
+      if (attempt > 1) {
+        incident.stage = "REPLANNING"; incident.version += 1; await this.repository.save(run);
+        await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "Measured verification rejected the previous plan. Delegating a different cause-specific intervention.", this.delay(run, 2));
+        await executeAgent(run, this.repository, "recovery_planner", "Recovery Planner", `Selected ${option.label}; the previous action and its measured response remain in evidence.`, this.delay(run, 2));
+      }
+      const before = run.telemetry.at(-1)!; const authorization = await this.applyOption(run, option, attempt);
+      if (authorization === "PENDING") return;
+      if (authorization === "BLOCKED") return await this.escalate(run, cause, "Deterministic policy blocked the remaining recovery option.");
+      const window = await this.appendActionWindow(run, before, option, cause);
+      incident.stage = "VERIFYING"; incident.version += 1; if (!incident.assignedAgents.includes("verification_agent")) incident.assignedAgents.push("verification_agent");
+      await executeAgent(run, this.repository, "verification_agent", "Verification Agent", `Evaluated ${window.length} new telemetry samples without trusting the planner's expected outcome.`, this.delay(run, 2));
+      const verification = verifyRecoveryWindow(before, window, attempt, cause, option.action); incident.verifications.push(verification); pushAudit(run, "VERIFICATION", verification.result === "RECOVERED" ? "Recovery verified" : verification.result === "PARTIAL" ? "System stabilized but not recovered" : `Attempt ${attempt} rejected`, verification.summary);
+      if (verification.result === "RECOVERED") return await this.finalizeRecovery(run, cause, option.label);
+      await this.repository.save(run);
+    }
+    await this.escalate(run, cause, "Two autonomous recovery attempts completed without satisfying every recovery criterion.");
+  }
+
+  private async applyOption(run: ScenarioRun, option: RecoveryOption, attempt: number): Promise<"EXECUTED" | "PENDING" | "BLOCKED"> {
     const incident = run.incident!; incident.stage = attempt === 1 ? "POLICY_CHECK" : "REPLANNING"; incident.version += 1;
     const idempotencyKey = `${incident.id}:${option.id}:${attempt}`;
-    await executeAgent(run, this.repository, "deterministic_policy", "Deterministic action policy", `Checking ${option.label} against identity, state, envelope, risk and idempotency constraints.`, this.tickMs);
+    await executeAgent(run, this.repository, "deterministic_policy", "Deterministic action policy", `Checking ${option.label} against identity, state, envelope, risk and idempotency constraints.`, this.delay(run));
     const policy = evaluateActionPolicy({agent: "recovery_planner", incident, option, idempotencyKey, existingKeys: this.actionKeys, expectedVersion: incident.version});
-    const action: ActionRecord = {id: uid("action"), optionId: option.id, label: option.label, requestedBy: "recovery_planner", risk: option.risk, policy: policy.decision, status: policy.allowed ? "EXECUTED" : "REJECTED", idempotencyKey, createdAt: now(), ...(policy.allowed ? {executedAt: now(), rollback: {lineAThroughput: 72, lineBThroughput: attempt === 1 ? 100 : 92}} : {})};
+    const pending = policy.decision === "REQUIRES_APPROVAL"; const action: ActionRecord = {id: uid("action"), optionId: option.id, label: option.label, requestedBy: "recovery_planner", risk: option.risk, policy: policy.decision, status: policy.allowed ? "EXECUTED" : pending ? "PROPOSED" : "REJECTED", idempotencyKey, createdAt: now(), ...(policy.allowed ? {executedAt: now(), rollback: {lineAThroughput: run.telemetry.at(-1)!.lineAThroughput, lineBThroughput: run.telemetry.at(-1)!.lineBThroughput}} : {})};
     incident.actions.push(action); pushAudit(run, "POLICY", policy.allowed ? "Action authorized" : "Action blocked", policy.reason);
-    if (!policy.allowed) throw new Error(policy.reason);
-    this.actionKeys.add(idempotencyKey); incident.recoveryAttempts += 1; incident.stage = "EXECUTING"; incident.version += 1; pushAudit(run, "ACTION", option.label, "Validated tool changed the synthetic digital twin; no real equipment was controlled."); await this.repository.save(run); await sleep(this.tickMs);
+    if (pending) {incident.stage = "AWAITING_APPROVAL"; incident.version += 1; run.status = "AWAITING_APPROVAL"; pushAudit(run, "POLICY", "Human approval required", `${option.label} cannot execute until an authorized person approves it.`); await this.repository.save(run); return "PENDING";}
+    if (!policy.allowed) {await this.repository.save(run); return "BLOCKED";}
+    this.actionKeys.add(idempotencyKey); incident.recoveryAttempts += 1; incident.stage = "EXECUTING"; incident.version += 1; pushAudit(run, "ACTION", option.label, "Validated tool changed the synthetic digital twin; no real equipment was controlled."); await this.repository.save(run); await sleep(this.delay(run));
+    return "EXECUTED";
+  }
+
+  private async appendActionWindow(run: ScenarioRun, before: TelemetrySample, option: RecoveryOption, cause: string): Promise<TelemetrySample[]> {
+    const count = settlingSamplesFor(option, run.controls); const window: TelemetrySample[] = [];
+    for (let step = 1; step <= count; step += 1) {
+      const value = applyDigitalTwinAction(before, option, run.controls, {progress: step / count}); window.push(value);
+      await this.addTelemetry(run, value, `Post-action settling sample ${step}/${count} for ${option.label}. Verification has not yet selected an outcome.`);
+    }
+    return window;
+  }
+
+  private async finalizeRecovery(run: ScenarioRun, cause: string, intervention: string): Promise<void> {
+    const incident = run.incident!; incident.stage = "RECOVERED"; incident.version += 1;
+    const workOrder = workOrderFor(cause, false); run.workOrders.push(workOrder); incident.workOrderId = workOrder.id; pushAudit(run, "WORK_ORDER", `${workOrder.id} created`, workOrder.summary);
+    incident.stage = "RESOLVED"; incident.version += 1;
+    const memory = {id: uid("memory"), status: "VERIFIED" as const, cause: `${cause} supported by correlated telemetry`, intervention, outcome: "A deterministic post-action telemetry window verified the final state before memory promotion"};
+    run.memories.push(memory); incident.memoryId = memory.id; pushAudit(run, "MEMORY", "Verified incident memory promoted", "Only the independently verified resolution was promoted; hypotheses and failed plans were not stored as facts."); run.status = "COMPLETED"; await this.repository.save(run);
+  }
+
+  private async escalate(run: ScenarioRun, cause: string, reason: string): Promise<void> {
+    const incident = run.incident!; if (!incident.workOrderId) {const workOrder = workOrderFor(cause, true); run.workOrders.push(workOrder); incident.workOrderId = workOrder.id; pushAudit(run, "WORK_ORDER", `${workOrder.id} created for human response`, workOrder.summary);}
+    incident.stage = "ESCALATED"; incident.version += 1; run.status = "COMPLETED"; pushAudit(run, "INCIDENT", "Incident escalated to a human", `${reason} No unverified learning was promoted to trusted memory.`); await this.repository.save(run);
   }
 
   private async executeSensorConflict(run: ScenarioRun, conflict: TelemetrySample): Promise<void> {
     const incident = makeIncident(conflict); incident.summary = "Conflicting temperature evidence requires investigation without production intervention."; incident.processDeviationIndex = calculateProcessDeviation(conflict).index; incident.correlatedDeviations = 1; run.incident = incident; pushAudit(run, "INCIDENT", `${incident.id} created`, incident.summary); await this.repository.save(run);
     incident.stage = "TRIAGING"; incident.assignedAgents = ["incident_coordinator"]; incident.version += 1;
-    await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "One abnormal sensor conflicts with the surrounding process state; investigation only.", this.tickMs * 2);
+    await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "One abnormal sensor conflicts with the surrounding process state; investigation only.", this.delay(run, 2));
     incident.stage = "INVESTIGATING"; incident.assignedAgents.push("process_investigator"); incident.version += 1;
-    await executeAgent(run, this.repository, "process_investigator", "Process Investigator", "Evidence is conflicted. Production intervention is not justified.", this.tickMs * 2);
+    await executeAgent(run, this.repository, "process_investigator", "Process Investigator", "Evidence is conflicted. Production intervention is not justified.", this.delay(run, 2));
     incident.evidence = [
       {id: "ev-primary-temp", label: "Primary temperature", value: `${conflict.outletTemperature}°C`, direction: "SUPPORTS", source: "Primary temperature sensor"},
       {id: "ev-secondary-temp", label: "Secondary temperature", value: `${conflict.secondaryTemperature}°C`, direction: "CONTRADICTS", source: "Independent temperature sensor"},
@@ -350,6 +506,6 @@ export class ShiftGuardOrchestrator {
     const hypothesis: DiagnosticHypothesis = {cause: "Faulty primary temperature sensor", support: "CONFLICTED", supportingEvidenceIds: ["ev-primary-temp"], contradictingEvidenceIds: ["ev-secondary-temp", "ev-normal-process"]}; incident.hypotheses = [hypothesis];
     const workOrder = {id: `WO-${Math.floor(Math.random() * 9000 + 1000)}`, kind: "Sensor calibration", priority: "MEDIUM", status: "OPEN", summary: "Inspect and calibrate the M-04 primary outlet-temperature sensor. No production action was executed."};
     run.workOrders.push(workOrder); incident.workOrderId = workOrder.id; pushAudit(run, "WORK_ORDER", `${workOrder.id} created without production intervention`, workOrder.summary);
-    incident.stage = "RESOLVED"; incident.version += 1; run.status = "COMPLETED"; await this.repository.save(run);
+    incident.stage = "ESCALATED"; incident.version += 1; run.status = "COMPLETED"; pushAudit(run, "INCIDENT", "Calibration review required", "Conflicting evidence prevented production mutation and was escalated to a human technician."); await this.repository.save(run);
   }
 }

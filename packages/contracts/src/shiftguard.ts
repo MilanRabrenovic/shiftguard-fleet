@@ -62,7 +62,11 @@ export type DiagnosticHypothesis = z.infer<typeof hypothesisSchema>;
 export const recoveryOptionSchema = z.object({
   id: z.string(),
   label: z.string(),
-  action: z.enum(["REDUCE_THROUGHPUT", "SHIFT_LOAD", "CONTROLLED_SHUTDOWN", "CALIBRATION_WORK_ORDER"]),
+  action: z.enum([
+    "REDUCE_THROUGHPUT", "SHIFT_LOAD", "OPEN_COOLANT_BYPASS",
+    "SWITCH_BACKUP_PUMP", "RESET_VALVE_CONTROLLER", "CONTROLLED_SHUTDOWN",
+    "CALIBRATION_WORK_ORDER"
+  ]),
   amount: z.number().optional(),
   risk: z.enum(["LOW", "MEDIUM", "HIGH"]),
   expectedResponse: z.string(),
@@ -81,6 +85,7 @@ export const actionRecordSchema = z.object({
   idempotencyKey: z.string(),
   createdAt: z.string().datetime(),
   executedAt: z.string().datetime().optional(),
+  approvedBy: z.string().optional(),
   rollback: z.record(z.string(), z.number()).optional()
 });
 export type ActionRecord = z.infer<typeof actionRecordSchema>;
@@ -140,7 +145,7 @@ export type Incident = z.infer<typeof incidentSchema>;
 
 export const scenarioRunSchema = z.object({
   id: z.string(),
-  status: z.enum(["READY", "RUNNING", "COMPLETED", "FAILED"]),
+  status: z.enum(["READY", "RUNNING", "AWAITING_APPROVAL", "COMPLETED", "FAILED"]),
   mode: z.enum(["RECORDED", "LIVE"]),
   controls: scenarioControlSchema,
   createdAt: z.string().datetime(),

@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import {z} from "zod";
 import type {RecoveryOption, ScenarioRun, TelemetrySample} from "@shadow-moc/contracts";
-import {applyDigitalTwinAction, evaluateActionPolicy, RECOVERY_ENVELOPE, RECOVERY_TARGET} from "@shadow-moc/domain";
+import {applyDigitalTwinAction, evaluateActionPolicy, verifyRecoveryWindow} from "@shadow-moc/domain";
 import {FirestoreScenarioRepository} from "@shadow-moc/google";
 
 const required = (name: string): string => {
@@ -14,7 +14,9 @@ const repository = new FirestoreScenarioRepository(projectId);
 const app = Fastify({logger: true, bodyLimit: 128 * 1024});
 
 const incidentRequestSchema = z.object({runId: z.string().min(1), incidentId: z.string().min(1)}).strict();
-const interventionSchema = incidentRequestSchema.extend({action: z.enum(["REDUCE_THROUGHPUT", "SHIFT_LOAD", "CONTROLLED_SHUTDOWN"]), amount: z.number().nonnegative().nullable().optional()}).strict();
+const interventionActionSchema = z.enum(["REDUCE_THROUGHPUT", "SHIFT_LOAD", "OPEN_COOLANT_BYPASS", "SWITCH_BACKUP_PUMP", "RESET_VALVE_CONTROLLER", "CONTROLLED_SHUTDOWN"]);
+type InterventionAction = z.infer<typeof interventionActionSchema>;
+const interventionSchema = incidentRequestSchema.extend({action: interventionActionSchema, amount: z.number().nonnegative().nullable().optional()}).strict();
 const actionRequestSchema = interventionSchema.extend({idempotencyKey: z.string().min(8), expectedVersion: z.number().int().nonnegative()}).strict();
 const verificationRequestSchema = incidentRequestSchema.extend({attempt: z.number().int().positive().max(2)}).strict();
 
@@ -27,9 +29,12 @@ const requireAgent = (header: unknown, allowed: string[]): string => {
   if (typeof header !== "string" || !allowed.includes(header)) throw new Error("Agent identity is missing or not permitted for this tool.");
   return header;
 };
-const optionFor = (action: "REDUCE_THROUGHPUT" | "SHIFT_LOAD" | "CONTROLLED_SHUTDOWN", amount?: number | null): RecoveryOption => {
+const optionFor = (action: InterventionAction, amount?: number | null): RecoveryOption => {
   if (action === "REDUCE_THROUGHPUT") return {id: "live-throughput", label: `Reduce throughput by ${amount ?? 0}%`, action, amount: amount ?? 0, risk: "LOW", expectedResponse: "Reduce process heat input", policy: "ALLOWED"};
   if (action === "SHIFT_LOAD") return {id: "live-load-shift", label: `Shift ${amount ?? 0}% load`, action, amount: amount ?? 0, risk: "LOW", expectedResponse: "Reduce M-04 duty cycle", policy: "ALLOWED"};
+  if (action === "OPEN_COOLANT_BYPASS") return {id: "live-bypass", label: "Open validated coolant bypass", action, risk: "MEDIUM", expectedResponse: "Restore flow around a restricted or lagging branch", policy: "ALLOWED"};
+  if (action === "SWITCH_BACKUP_PUMP") return {id: "live-backup-pump", label: "Switch to validated standby pump", action, risk: "MEDIUM", expectedResponse: "Isolate pump leakage and restore hydraulic pressure", policy: "ALLOWED"};
+  if (action === "RESET_VALVE_CONTROLLER") return {id: "live-valve-reset", label: "Reset redundant valve controller", action, risk: "LOW", expectedResponse: "Restore bounded valve response", policy: "ALLOWED"};
   return {id: "live-shutdown", label: "Controlled shutdown", action, risk: "HIGH", expectedResponse: "Stop process heat generation", policy: "REQUIRES_APPROVAL"};
 };
 const latest = (run: ScenarioRun): TelemetrySample => {
@@ -52,7 +57,7 @@ app.post("/internal/tools/simulate-intervention", async (request, reply) => {
     requireAgent(request.headers["x-shiftguard-agent"], ["recovery_planner"]);
     const parsed = interventionSchema.parse(request.body); const run = await ownedRun(parsed.runId, parsed.incidentId); const option = optionFor(parsed.action, parsed.amount);
     const current = latest(run);
-    return {option, current, projected: option.action === "SHIFT_LOAD" ? {coolantPressure: RECOVERY_TARGET.pressure, outletTemperature: RECOVERY_TARGET.temperature, vibration: RECOVERY_TARGET.vibration} : {coolantPressure: current.coolantPressure + 2, outletTemperature: current.outletTemperature - 2, vibration: current.vibration - 0.05}, mutationApplied: false};
+    return {option, current, projected: applyDigitalTwinAction(current, option, run.controls), mutationApplied: false};
   } catch (error) {return reply.code(403).send({error: error instanceof Error ? error.message : "Tool request failed."});}
 });
 
@@ -78,9 +83,10 @@ app.post("/internal/tools/request-action", async (request, reply) => {
 app.post("/internal/tools/get-verification-window", async (request, reply) => {
   try {
     requireAgent(request.headers["x-shiftguard-agent"], ["verification_agent"]);
-    const parsed = verificationRequestSchema.parse(request.body); const run = await ownedRun(parsed.runId, parsed.incidentId); const value = latest(run);
-    const criteria = [{label: `Coolant pressure ≥ ${RECOVERY_ENVELOPE.minimumPressure} bar`, passed: value.coolantPressure >= RECOVERY_ENVELOPE.minimumPressure, detail: `${value.coolantPressure} bar`}, {label: `Outlet temperature ≤ ${RECOVERY_ENVELOPE.maximumTemperature}°C`, passed: value.outletTemperature <= RECOVERY_ENVELOPE.maximumTemperature, detail: `${value.outletTemperature}°C`}, {label: `Vibration ≤ ${RECOVERY_ENVELOPE.maximumVibration} mm/s`, passed: value.vibration <= RECOVERY_ENVELOPE.maximumVibration, detail: `${value.vibration} mm/s`}];
-    return {attempt: parsed.attempt, telemetry: value, criteria, deterministicResult: criteria.every((item) => item.passed) ? "RECOVERED" : "FAILED"};
+    const parsed = verificationRequestSchema.parse(request.body); const run = await ownedRun(parsed.runId, parsed.incidentId); const incident = run.incident!; const action = incident.actions.at(-1); const option = incident.options.find((item) => item.id === action?.optionId);
+    if (!option) throw new Error("No executed recovery option is available for verification.");
+    const window = run.telemetry.slice(-Math.min(4, run.telemetry.length)); const before = run.telemetry.at(-(window.length + 1)) ?? window[0]!; const verification = verifyRecoveryWindow(before, window, parsed.attempt, incident.hypotheses[0]?.cause ?? "Unknown hydraulic deviation", option.action);
+    return {attempt: parsed.attempt, telemetry: window, criteria: verification.criteria, deterministicResult: verification.result};
   } catch (error) {return reply.code(403).send({error: error instanceof Error ? error.message : "Tool request failed."});}
 });
 

@@ -15,6 +15,10 @@
 - Asynchronous backend run with SSE updates; the UI is not the workflow driver.
 - Bounded Incident Lab with cooling, sensor-conflict, flow-restriction, pump-leakage and valve-lag presets plus a custom composite composer. Judges can combine six disturbance controls and independent onset times without sending scenario identity or expected outcomes downstream.
 - Telemetry-derived pattern assessment distinguishes cooling degradation, flow restriction, pump leakage and valve lag; benign custom inputs finish without creating an incident.
+- Cause-specific causal recovery: cooling uses bounded load transfer, flow restriction uses a coolant bypass, pump leakage uses a standby pump or approval-gated safe shutdown, and valve lag uses controller reset/bypass. The simulator response is derived from raw physical controls, never from the Investigator's hypothesis.
+- Dynamic outcomes include no incident, one-attempt recovery, failed-first-action then recovery, partial stabilization then recovery, two-attempt escalation, sensor-conflict abstention, and human-approved/rejected high-risk action paths.
+- Post-action verification evaluates variable-length telemetry windows and cause-specific criteria. An agent's wrong diagnosis cannot make its chosen intervention succeed automatically.
+- High-risk actions persist in `AWAITING_APPROVAL`; approval revalidates state/policy before mutation, while rejection causes no mutation and no trusted-memory promotion.
 - Responsive industrial command center with real telemetry charts, live factory-machine status, state-driven material-flow animation, persistent failed/verified attempt history, bounded Demo Controls, and honest recorded/managed-service labels.
 - Python ADK 2.x fleet source with specialist tool separation and fail-closed live gateway configuration.
 - Firestore, Pub/Sub and Cloud Tasks adapter source.
@@ -29,14 +33,14 @@
 Verified locally on 2026-08-18:
 
 ```text
-Node 24.19.0 npm run verify  passed
-npm test                    67/67 passed
-npm run test:e2e            2/2 passed in Google Chrome
+Node 24.19.0 typecheck/build passed
+npm test                    71/71 passed
+npm run test:e2e            3/3 passed in Google Chrome
 Python ADK import smoke      passed (`shiftguard_incident_coordinator`, ADK App)
 Terraform fmt/validate       passed with HashiCorp Google provider 7.44.0
 ```
 
-The suite includes deterministic detector, UCI calibration-boundary, policy, attempt-limit and simulator-action tests, the hero/abstention domain flows, all four degradation families, custom composites, benign no-action inputs, sensor-conflict abstention, and ten consecutive local hero runs across two drift strengths and both first-response controls. Those runs also assert that scenario identity and expected-outcome metadata never enter agent execution or audit text. Browser tests prove both the visible failed-first-action → verified-second-action → memory journey and a judge-composed flow-restriction incident.
+The suite includes deterministic detector, UCI calibration-boundary, policy, attempt-limit and simulator-action tests, the hero/abstention domain flows, all four degradation families, custom composites, benign no-action inputs, sensor-conflict abstention, causal wrong-action failure, approval/rejection safety, and ten consecutive local hero runs across two drift strengths and both first-response controls. Those runs also assert that scenario identity and expected-outcome metadata never enter agent execution or audit text. Browser tests prove the visible failed-first-action → verified-second-action → memory journey, a judge-composed flow-restriction incident with partial stabilization, and a pump-leakage run that cannot shut down until a human approves.
 
 The system shell still resolves Node 20.19.5. Verification was therefore run with the bundled Node 24.19.0 runtime explicitly prepended to `PATH`. That runtime satisfies the repository's Node requirement.
 
@@ -76,3 +80,4 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 - **2026-08-18 — Measured telemetry grounding:** Derived a 30-cycle calibration subset from the CC BY 4.0 UCI hydraulic-system dataset, mapped measured cooler-condition ratios into the deterministic simulator and detector, added measured chart reference bands and explicit intervention-simulation labels, attribution, and a calibration-boundary test. No raw dataset or cloud state was added.
 - **2026-08-18 — Bounded Incident Lab:** Expanded the simulator to flow restriction, pump leakage, valve lag and arbitrary bounded composites; added raw disturbance/onset controls, telemetry-derived hypotheses, benign no-action behavior and scenario-integrity coverage. Verified 67 tests, a production build and two Chrome journeys. No cloud mutation occurred.
 - **2026-08-18 — State-driven factory flow:** Added stable CSS material-flow connectors between machines: green/teal motion for healthy or rerouted production, slower amber motion during degradation, and stopped red breaks adjacent to failed M-04. Added reduced-motion behavior and verified the unchanged 67-test and two-browser-journey gates.
+- **2026-08-18 — Causal recovery engine:** Replaced the fixed two-action playback with cause-specific planning, independent causal simulator effects, variable verification windows, partial recovery, bounded escalation and real approval/rejection handling. Verified 71 tests, a production build and three Chrome journeys. The local pre-Google product is complete; no cloud mutation occurred.

@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {applyDigitalTwinAction, calculateProcessDeviation, evaluateActionPolicy, RECOVERY_TARGET, shouldCreateIncident, UCI_HYDRAULIC_CALIBRATION} from "@shadow-moc/domain";
+import {applyDigitalTwinAction, calculateProcessDeviation, evaluateActionPolicy, RECOVERY_TARGET, recoveryOptionsFor, shouldCreateIncident, UCI_HYDRAULIC_CALIBRATION, verifyRecoveryWindow} from "@shadow-moc/domain";
 import {scenarioControlSchema} from "@shadow-moc/contracts";
 import type {Incident, RecoveryOption, TelemetrySample} from "@shadow-moc/contracts";
 
@@ -46,6 +46,21 @@ describe("ShiftGuard deterministic boundaries", () => {
 
     const second = applyDigitalTwinAction(first, option({action: "SHIFT_LOAD", amount: 18}), {scenario: "COOLING_DEGRADATION", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST"});
     expect(second).toMatchObject({coolantPressure: RECOVERY_TARGET.pressure, outletTemperature: RECOVERY_TARGET.temperature, vibration: RECOVERY_TARGET.vibration, lineAThroughput: 90, lineBThroughput: 74});
+  });
+
+  it("does not let an unrelated load shift repair a coolant-flow restriction", () => {
+    const controls = {scenario: "FLOW_RESTRICTION", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST"} as const;
+    const before: TelemetrySample = {timestamp: new Date().toISOString(), coolantPressure: 91, outletTemperature: 84, secondaryTemperature: 83.5, vibration: 2.48, coolantFlow: 7.4, pumpLeakageIndex: 0.1, valveResponseLagMs: 80, lineAThroughput: 72, lineBThroughput: 105};
+    const wrong = option({id: "wrong-shift", action: "SHIFT_LOAD", amount: 18}); const wrongWindow = [applyDigitalTwinAction(before, wrong, controls, {progress: 0.5}), applyDigitalTwinAction(before, wrong, controls, {progress: 1})];
+    expect(verifyRecoveryWindow(before, wrongWindow, 1, "Coolant-flow restriction", wrong.action).result).not.toBe("RECOVERED");
+    const bypass = option({id: "bypass", action: "OPEN_COOLANT_BYPASS", amount: undefined, risk: "MEDIUM"}); const rightWindow = [applyDigitalTwinAction(before, bypass, controls, {progress: 0.5}), applyDigitalTwinAction(before, bypass, controls, {progress: 1})];
+    expect(verifyRecoveryWindow(before, rightWindow, 2, "Coolant-flow restriction", bypass.action).result).toBe("RECOVERED");
+  });
+
+  it("offers a human-gated shutdown when measured pump leakage exceeds standby limits", () => {
+    const latest: TelemetrySample = {timestamp: new Date().toISOString(), coolantPressure: 90, outletTemperature: 84, secondaryTemperature: 83, vibration: 2.6, coolantFlow: 8.2, pumpLeakageIndex: 0.82, valveResponseLagMs: 80, lineAThroughput: 72, lineBThroughput: 108};
+    const options = recoveryOptionsFor("Internal pump leakage", latest);
+    expect(options.map((item) => item.action)).toEqual(["REDUCE_THROUGHPUT", "CONTROLLED_SHUTDOWN"]); expect(options[1]?.policy).toBe("REQUIRES_APPROVAL");
   });
 
   it("uses the measured UCI cooler signature only as simulator calibration", () => {

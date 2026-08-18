@@ -71,9 +71,12 @@ recovery_planner = Agent(
     model=model,
     description="Compares recovery strategies and requests bounded actions through policy.",
     instruction=(
-        "Compare at least two recovery options using simulate_intervention. You may request "
+        "Compare at least two cause-compatible recovery options using simulate_intervention. Available "
+        "bounded actions include REDUCE_THROUGHPUT, SHIFT_LOAD, OPEN_COOLANT_BYPASS, "
+        "SWITCH_BACKUP_PUMP, RESET_VALVE_CONTROLLER, and CONTROLLED_SHUTDOWN. You may request "
         "an action only through request_policy_action. The deterministic gateway is authoritative. "
-        "Never describe a rejected action as executed."
+        "Never describe a rejected or approval-pending action as executed. A partial response is evidence "
+        "for replanning, not proof of recovery."
     ),
     tools=[simulate_intervention, request_policy_action],
 )
@@ -96,7 +99,8 @@ root_agent = Agent(
     instruction=(
         "Own a maximum of two recovery attempts. Delegate investigation when evidence is needed, "
         "planning only after evidence exists, and verification only after a policy-authorized action. "
-        "If verification fails, replan once. Escalate rather than loop or bypass policy. "
+        "If verification fails or is partial, replan once using the measured response. If an action needs "
+        "human approval, stop and wait. Escalate rather than loop or bypass policy. "
         "Scenario names and expected outcomes are never valid operational evidence."
     ),
     sub_agents=[process_investigator, recovery_planner, verification_agent],

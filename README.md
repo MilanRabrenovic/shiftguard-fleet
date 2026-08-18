@@ -15,7 +15,7 @@ npm run demo
 
 Open <http://localhost:3000>, open **Demo Controls**, keep **Cooling degradation**, and select **Start autonomous run**. The backend continues if the page closes.
 
-The credential-free recorded run demonstrates:
+The credential-free recorded run demonstrates the default resistant-cooling path:
 
 ```text
 healthy telemetry
@@ -36,11 +36,15 @@ The factory map visualizes the same state: healthy material flow moves between m
 
 Choose **Conflicting temperature sensor** to verify abstention: contradictory evidence creates a calibration work order and no production mutation.
 
-The Incident Lab also includes flow-restriction, pump-leakage and valve-lag presets. Select **Custom composite** to combine cooling loss, restricted flow, pump leakage, valve delay, extra load, sensor bias and independent process/sensor onset times. These are raw digital-twin inputs; the downstream investigator receives telemetry, not the selected scenario name or an expected answer. A sufficiently mild custom run correctly finishes with **No actionable deviation** and no intervention.
+The Incident Lab also includes flow-restriction, pump-leakage and valve-lag presets. Recovery is no longer one fixed animation: the measured pattern changes the available actions and their physical effect. Flow restriction can require a coolant bypass, pump leakage can require a standby pump or human-approved shutdown, and a responsive valve controller can recover in one attempt. An ineffective action may merely stabilize the process, and two unsuccessful attempts escalate without creating trusted memory.
+
+Select **Custom composite** to combine cooling loss, restricted flow, pump leakage, valve delay, extra load, sensor bias and independent process/sensor onset times. These are raw digital-twin inputs; the downstream investigator receives telemetry, not the selected scenario name or an expected answer. A sufficiently mild custom run correctly finishes with **No actionable deviation** and no intervention.
+
+High-risk shutdown is a genuine stop point: the backend persists a proposed action, waits for **Approve** or **Reject**, performs no mutation while waiting, revalidates policy after approval, and escalates without trusted learning after rejection.
 
 ## Honesty boundary
 
-Recorded mode uses deterministic local adapters and labels itself accordingly. It does not claim Gemini, Agent Runtime, Agent Registry, Memory Bank, Agent Identity, Agent Gateway, Model Armor or managed Agent Observability execution.
+Recorded mode uses deterministic local adapters and a telemetry-driven heuristic investigator/planner, and labels itself accordingly. It proves causal simulator, policy, verification, approval and state-machine behavior; it does not prove Gemini judgment. It does not claim Agent Runtime, Agent Registry, Memory Bank, Agent Identity, Agent Gateway, Model Armor or managed Agent Observability execution.
 
 The Python ADK fleet and Google persistence/scheduling adapters are source-complete foundations, but no managed service has been provisioned or verified. Live cloud work is blocked until an exact billing-enabled project is supplied and explicitly approved.
 

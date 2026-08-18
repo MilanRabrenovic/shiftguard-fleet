@@ -5,7 +5,7 @@ const waitForCompletion = async (repository: InMemoryScenarioRepository, runId: 
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
     const run = await repository.get(runId);
-    if (run?.status === "COMPLETED" || run?.status === "FAILED") return run;
+    if (run?.status === "COMPLETED" || run?.status === "FAILED" || run?.status === "AWAITING_APPROVAL") return run;
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   throw new Error("Scenario did not complete.");
@@ -38,6 +38,7 @@ describe("ShiftGuard recorded fleet", () => {
     expect(completed.memories).toHaveLength(0);
     expect(completed.workOrders[0]?.kind).toBe("Sensor calibration");
     expect(completed.incident?.hypotheses[0]?.support).toBe("CONFLICTED");
+    expect(completed.incident?.stage).toBe("ESCALATED");
   });
 
   it("completes ten consecutive local hero runs without leaking scenario identity into agent or audit text", async () => {
@@ -61,10 +62,9 @@ describe("ShiftGuard recorded fleet", () => {
   });
 
   it.each([
-    ["FLOW_RESTRICTION", "Coolant-flow restriction"],
-    ["PUMP_LEAKAGE", "Internal pump leakage"],
-    ["VALVE_LAG", "Delayed coolant-valve response"]
-  ] as const)("derives a defensible %s investigation from telemetry", async (scenario, expectedCause) => {
+    ["FLOW_RESTRICTION", "Coolant-flow restriction", "OPEN_COOLANT_BYPASS"],
+    ["VALVE_LAG", "Delayed coolant-valve response", "OPEN_COOLANT_BYPASS"]
+  ] as const)("derives a defensible %s investigation and cause-specific recovery", async (scenario, expectedCause, finalAction) => {
     const repository = new InMemoryScenarioRepository();
     const orchestrator = new ShiftGuardOrchestrator(repository, 0);
     const run = await repository.create({scenario, driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST"});
@@ -72,6 +72,7 @@ describe("ShiftGuard recorded fleet", () => {
     const completed = await waitForCompletion(repository, run.id);
     expect(completed.incident?.hypotheses[0]?.cause).toBe(expectedCause);
     expect(completed.incident?.actions).toHaveLength(2);
+    expect(completed.incident?.options[1]?.action).toBe(finalAction);
     expect(completed.memories[0]?.cause).toContain(expectedCause);
     expect(JSON.stringify({audit: completed.audit, executions: completed.executions})).not.toContain(scenario);
   });
@@ -84,7 +85,7 @@ describe("ShiftGuard recorded fleet", () => {
     const completed = await waitForCompletion(repository, run.id);
     expect(completed.incident?.stage).toBe("RESOLVED");
     expect(completed.telemetry.some((item) => (item.coolantFlow ?? 10.16) < 9)).toBe(true);
-    expect(completed.incident?.verifications.map((item) => item.result)).toEqual(["FAILED", "RECOVERED"]);
+    expect(completed.incident?.verifications.map((item) => item.result)).toEqual(["PARTIAL", "RECOVERED"]);
     expect(JSON.stringify({audit: completed.audit, executions: completed.executions})).not.toContain("CUSTOM_COMPOSITE");
   });
 
@@ -108,5 +109,29 @@ describe("ShiftGuard recorded fleet", () => {
     expect(completed.incident?.actions).toHaveLength(0);
     expect(completed.workOrders[0]?.kind).toBe("Sensor calibration");
     expect(completed.incident?.hypotheses[0]?.support).toBe("CONFLICTED");
+    expect(completed.incident?.stage).toBe("ESCALATED");
+  });
+
+  it("stops a severe pump leak for human approval and mutates only after approval", async () => {
+    const repository = new InMemoryScenarioRepository(); const orchestrator = new ShiftGuardOrchestrator(repository, 0);
+    const created = await repository.create({scenario: "PUMP_LEAKAGE", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST"}); await orchestrator.start(created.id);
+    const waiting = await waitForCompletion(repository, created.id); const pending = waiting.incident?.actions.find((item) => item.status === "PROPOSED"); const beforeApproval = waiting.telemetry.at(-1);
+    expect(waiting.status).toBe("AWAITING_APPROVAL"); expect(waiting.incident?.stage).toBe("AWAITING_APPROVAL"); expect(pending?.policy).toBe("REQUIRES_APPROVAL"); expect(pending?.executedAt).toBeUndefined(); expect(waiting.memories).toHaveLength(0);
+    const approved = await orchestrator.approveAction(waiting.incident!.id, pending!.id, "Shift supervisor");
+    expect(approved.incident?.stage).toBe("RESOLVED"); expect(approved.incident?.actions.at(-1)?.approvedBy).toBe("Shift supervisor"); expect(approved.telemetry.length).toBeGreaterThan(waiting.telemetry.length); expect(approved.telemetry.at(-1)?.lineBThroughput).toBe(0); expect(approved.memories).toHaveLength(1); expect(beforeApproval?.lineBThroughput).not.toBe(0);
+  });
+
+  it("escalates without mutation or trusted memory when a human rejects shutdown", async () => {
+    const repository = new InMemoryScenarioRepository(); const orchestrator = new ShiftGuardOrchestrator(repository, 0);
+    const created = await repository.create({scenario: "PUMP_LEAKAGE", driftStrength: "NOMINAL", firstResponse: "RESISTANT", speed: "FAST"}); await orchestrator.start(created.id);
+    const waiting = await waitForCompletion(repository, created.id); const pending = waiting.incident!.actions.find((item) => item.status === "PROPOSED")!; const telemetryCount = waiting.telemetry.length;
+    const rejected = await orchestrator.rejectAction(waiting.incident!.id, pending.id, "Shift supervisor");
+    expect(rejected.incident?.stage).toBe("ESCALATED"); expect(rejected.incident?.actions.at(-1)?.status).toBe("REJECTED"); expect(rejected.telemetry).toHaveLength(telemetryCount); expect(rejected.memories).toHaveLength(0); expect(rejected.workOrders[0]?.priority).toBe("CRITICAL");
+  });
+
+  it("allows a responsive valve controller reset to recover in one shorter attempt", async () => {
+    const repository = new InMemoryScenarioRepository(); const orchestrator = new ShiftGuardOrchestrator(repository, 0);
+    const created = await repository.create({scenario: "VALVE_LAG", driftStrength: "NOMINAL", firstResponse: "RESPONSIVE", speed: "FAST"}); await orchestrator.start(created.id); const completed = await waitForCompletion(repository, created.id);
+    expect(completed.incident?.actions.map((item) => item.optionId)).toEqual(["option-valve-reset"]); expect(completed.incident?.verifications.map((item) => item.result)).toEqual(["RECOVERED"]); expect(completed.incident?.recoveryAttempts).toBe(1);
   });
 });

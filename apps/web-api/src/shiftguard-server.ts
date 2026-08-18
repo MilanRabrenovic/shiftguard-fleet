@@ -83,8 +83,16 @@ app.get("/api/v1/incidents/:id", async (request, reply) => {
   return reply.code(404).send({error: `Incident ${incidentId} is read through its scenario run in recorded mode.`});
 });
 app.get("/api/v1/incidents/:id/audit", async (_request, reply) => reply.code(404).send({error: "Use the scenario run audit stream in recorded mode."}));
-app.post("/api/v1/incidents/:id/actions/:actionId/approve", async (_request, reply) => reply.code(409).send({error: "The P0 recorded scenarios contain no pending high-risk action."}));
-app.post("/api/v1/incidents/:id/actions/:actionId/reject", async (_request, reply) => reply.code(409).send({error: "The P0 recorded scenarios contain no pending high-risk action."}));
+app.post("/api/v1/incidents/:id/actions/:actionId/approve", async (request, reply) => {
+  const {id, actionId} = request.params as {id: string; actionId: string}; const approver = typeof (request.body as {approver?: unknown} | undefined)?.approver === "string" ? (request.body as {approver: string}).approver.trim() : "Recorded demo supervisor";
+  try {return await orchestrator.approveAction(id, actionId, approver || "Recorded demo supervisor");}
+  catch (error) {return reply.code(409).send({error: error instanceof Error ? error.message : "Action could not be approved."});}
+});
+app.post("/api/v1/incidents/:id/actions/:actionId/reject", async (request, reply) => {
+  const {id, actionId} = request.params as {id: string; actionId: string}; const reviewer = typeof (request.body as {reviewer?: unknown} | undefined)?.reviewer === "string" ? (request.body as {reviewer: string}).reviewer.trim() : "Recorded demo supervisor";
+  try {return await orchestrator.rejectAction(id, actionId, reviewer || "Recorded demo supervisor");}
+  catch (error) {return reply.code(409).send({error: error instanceof Error ? error.message : "Action could not be rejected."});}
+});
 
 app.get("/assets/:filename", async (request, reply) => {
   const {filename} = request.params as {filename: string};

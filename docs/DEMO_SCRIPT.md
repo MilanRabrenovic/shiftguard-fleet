@@ -57,3 +57,5 @@ Nothing essential may occur after 4:00.
 ## Judge exploration after the recorded pitch
 
 Invite judges to open **Incident Lab → Custom composite**, change raw disturbance magnitudes or onset times, and run an unfamiliar combination. Point out that the selected scenario name never becomes an agent fact: telemetry drives detection and the reported hypothesis. A mild combination may correctly produce no incident; a temperature-only conflict must abstain from production mutation.
+
+For a second strong proof, run **Pump leakage / Resistant**. The fleet may propose controlled shutdown, but the simulator must not change until the judge approves. Rejecting instead must escalate with no trusted-memory entry. This is intentionally outside the four-minute main story unless timing has been rehearsed.

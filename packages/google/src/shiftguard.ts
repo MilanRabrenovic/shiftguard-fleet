@@ -28,6 +28,10 @@ export class FirestoreScenarioRepository implements ScenarioRepository {
     const reset: ScenarioRun = {...current, status: "READY", updatedAt: new Date().toISOString(), telemetry: [], incident: null, executions: [], audit: [], workOrders: [], memories: []};
     await this.save(reset); return reset;
   }
+  public async findByIncidentId(incidentId: string): Promise<ScenarioRun | null> {
+    const snapshot = await this.firestore.collection(this.collection).where("incident.id", "==", incidentId).limit(1).get();
+    return snapshot.empty ? null : snapshot.docs[0]!.data() as ScenarioRun;
+  }
   public subscribe(runId: string, listener: RunListener): () => void {
     return this.firestore.collection(this.collection).doc(runId).onSnapshot((snapshot) => {if (snapshot.exists) listener(snapshot.data() as ScenarioRun);});
   }

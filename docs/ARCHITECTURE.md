@@ -41,11 +41,15 @@ Factory-flow animation is also a projection of persisted state. Healthy and veri
 
 Preset controls cover cooling degradation, sensor conflict, flow restriction, pump leakage and valve lag. The custom composer combines bounded cooling loss, flow restriction, pump leakage, valve delay, load increase and temperature-sensor bias with separate process and sensor onset steps. Those values generate telemetry; deterministic assessment then classifies the measured pattern. Scenario identifiers are never exposed as evidence, hypotheses or expected outcomes. A run below the detector envelope produces no incident and no action.
 
+The digital twin maintains a separate physical ground truth derived from those raw numeric disturbances. Action effectiveness is evaluated against that ground truth, not against the Investigator's selected hypothesis. Therefore a wrong plan can change telemetry without curing the real disturbance; the Verifier will observe failure or partial stabilization and force replanning/escalation.
+
 ## Governed Operations boundary
 
 The private Operations service exposes four narrow tool endpoints: incident evidence, non-mutating intervention simulation, policy-gated action requests and deterministic verification windows. The Agent Runtime service account must pass Cloud Run IAM before a request reaches the application. The application then enforces the declared specialist role, incident/run ownership, expected incident version, action envelope, risk, idempotency and recovery-attempt limit.
 
-An authorized action appends a new telemetry sample produced by the deterministic digital-twin action model. The first throughput reduction changes load but remains outside the recovery envelope; the later bounded load shift changes both production allocation and measured process telemetry. The Verifier reads those measurements and cannot manufacture a recovery result.
+An authorized action appends a variable-length settling window produced by the deterministic digital-twin action model. Cooling, flow, leakage and valve faults have different compatible interventions and settling behavior. Verification combines common operating-envelope checks, fault-specific checks and a stable/improving trend. `PARTIAL` explicitly means improved but not recovered, and cannot resolve an incident or create trusted memory.
+
+High-risk options are persisted as `PROPOSED` and place the run in `AWAITING_APPROVAL`. No simulator mutation occurs while pending. Approval changes the state, reruns deterministic policy with the current version and identity, then executes and verifies; rejection records the decision and escalates. A verified safe shutdown is shown as a stopped line, not as normal production recovery.
 
 The current source is intentionally not wired to a guessed Agent Runtime endpoint. Phase 0 must first prove the real regional Runtime/Gateway invocation contract, then connect this boundary without a fallback.
 
@@ -72,7 +76,7 @@ Measured condition-to-healthy ratios calibrate the synthetic healthy/reduced/sev
 
 ## Persistent memory
 
-Recorded mode stores a clearly labelled local verified-memory record. Live mode will promote only resolved, independently verified incidents to Memory Bank. Raw sensor streams and unverified hypotheses are excluded to reduce memory poisoning risk.
+Recorded mode stores a clearly labelled local verified-memory record. Live mode will promote only resolved, independently verified incidents to Memory Bank. Raw sensor streams, partial improvements, escalations and unverified hypotheses are excluded to reduce memory poisoning risk.
 
 ## Fleet compliance
 

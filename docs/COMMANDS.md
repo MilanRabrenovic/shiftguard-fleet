@@ -50,7 +50,7 @@ If the system shell is still on Node 20, use the bundled workspace runtime for r
 PATH="/Users/milanrabrenovic/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" npm run verify
 ```
 
-`npm run test:e2e` builds and starts an isolated recorded server on port `3100`, then verifies the complete autonomous hero journey in Google Chrome. It does not reuse the development server on port `3000`.
+`npm run test:e2e` builds and starts an isolated recorded server on port `3100`, then verifies three Chrome journeys: failed-first-action/recovery, flow-restriction partial stabilization/replanning, and pump-leakage human approval. It does not reuse the development server on port `3000`.
 
 ## API smoke test
 
@@ -74,6 +74,17 @@ curl -sS -X POST http://localhost:3000/api/v1/scenario-runs \
 ```
 
 Valid custom ranges are enforced by the shared contract: cooling loss `0–97%`, flow restriction `0–40%`, pump leakage `0–40%`, valve lag `0–600 ms`, load increase `0–25%`, sensor bias `0–25 °C`, and onset steps `1–4`.
+
+## Useful judge tests
+
+- **Default cooling / Resistant:** first action fails; second action recovers.
+- **Valve lag / Responsive:** controller reset can recover in one attempt.
+- **Flow restriction / Resistant:** throughput reduction may partially stabilize; bypass must complete recovery.
+- **Pump leakage / Resistant:** high-risk shutdown pauses for human approval; approve verifies a safe stopped state, reject escalates without mutation.
+- **Conflicting temperature sensor:** no production mutation; calibration work order and human escalation.
+- **Very mild custom composite:** no actionable deviation and no incident.
+
+The page's **Approve action** and **Reject and escalate** controls exercise the persisted approval state. Trusted memory must appear only after a deterministic verified outcome.
 
 ## Python ADK source
 
