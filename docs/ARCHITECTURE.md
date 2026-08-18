@@ -37,6 +37,8 @@ Live mode must use the Python ADK fleet and managed services without a recorded 
 
 The React command center is a read model over persisted scenario state and SSE updates; it never advances the workflow itself. The Incident Lab only selects raw simulator disturbances and timing before a run starts. Factory health, M-04 status, telemetry charts, agent progress, policy results, verification history, work orders and trusted memory are all derived from the returned run state. Closing the drawer or browser therefore cannot change the incident outcome.
 
+Factory-flow animation is also a projection of persisted state. Healthy and verified states animate transform-only connector particles; warning states slow and recolor them; an active incident stops the two connectors adjacent to M-04; verified load transfer highlights the rerouted Line A flow. Connector geometry remains mounted across telemetry updates to prevent graph blinking, and `prefers-reduced-motion` disables motion without hiding state.
+
 Preset controls cover cooling degradation, sensor conflict, flow restriction, pump leakage and valve lag. The custom composer combines bounded cooling loss, flow restriction, pump leakage, valve delay, load increase and temperature-sensor bias with separate process and sensor onset steps. Those values generate telemetry; deterministic assessment then classifies the measured pattern. Scenario identifiers are never exposed as evidence, hypotheses or expected outcomes. A run below the detector envelope produces no incident and no action.
 
 ## Governed Operations boundary

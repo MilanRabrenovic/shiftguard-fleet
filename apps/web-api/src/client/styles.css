@@ -6,3 +6,29 @@
 @media(max-width:700px){.calibrationProof{grid-template-columns:auto 1fr}.bandLegend,.calibrationProof>em{grid-column:1/-1}.bandLegend{flex-wrap:wrap}}
 .demoDrawer.wide{width:min(760px,100%)}.scenarioBrief{margin:-9px 0 14px;border-left:2px solid var(--cyan);padding:6px 9px;color:#8ea4a9;font-size:8px;line-height:1.5}.customComposer{border:1px solid #28505a;background:#07151a;border-radius:7px;padding:11px;margin:12px 0 16px}.composerHeading{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:9px;margin-bottom:9px}.composerHeading>div{display:flex;flex-direction:column;gap:3px}.composerHeading span{font-size:7px;letter-spacing:.12em;color:var(--cyan);font-weight:800}.composerHeading strong{font-size:11px}.composerHeading em{font-style:normal;font-size:7px;color:#8da2a7;border:1px solid #294851;padding:4px 6px;border-radius:3px}.disturbanceGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}.demoDrawer .disturbanceSlider{margin:3px 0;gap:5px}.disturbanceSlider>span{display:flex;align-items:center;justify-content:space-between;color:#91a6aa;font-size:8px;letter-spacing:0;font-weight:600}.disturbanceSlider b{color:var(--cyan);font-size:8px}.disturbanceSlider input{width:100%;accent-color:var(--cyan);cursor:pointer}.onsetGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:9px}.demoDrawer .onsetGrid label{margin:0;font-size:7px}.demoDrawer .onsetGrid select{height:34px;font-size:8px}.timelinePreview{margin-top:11px;border-top:1px solid var(--border);padding-top:10px;display:grid;grid-template-columns:auto 1fr auto 1fr auto 1fr auto;align-items:center;gap:5px}.timelinePreview span{display:flex;align-items:center;gap:4px;color:#789097;font-size:6px;white-space:nowrap}.timelinePreview b{width:17px;height:17px;border:1px solid #2d5e63;border-radius:50%;display:grid;place-items:center;color:var(--cyan)}.timelinePreview i{height:1px;background:#28505a}
 @media(max-width:620px){.disturbanceGrid,.onsetGrid{grid-template-columns:1fr}.timelinePreview{grid-template-columns:auto 1fr auto}.timelinePreview span:nth-of-type(n+3),.timelinePreview i:nth-of-type(n+3){display:none}}
+
+/* Stable, transform-only factory-flow animation. Telemetry updates change classes,
+   never the geometry, so the digital twin does not blink or remount. */
+.machineRow{grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr) 28px minmax(0,1fr);gap:0;align-items:center}
+.flowConnector{height:20px;position:relative;overflow:hidden;color:var(--green)}
+.flowConnector::before{content:"";position:absolute;left:2px;right:2px;top:9px;height:2px;background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 9px);opacity:.55;animation:flowDashes .75s linear infinite}
+.flowConnector::after{content:"";position:absolute;right:1px;top:6px;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;opacity:.9}
+.flowConnector i{position:absolute;z-index:1;left:1px;top:7px;width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor;animation:flowParticle 1.2s linear infinite}
+.flowConnector b{position:absolute;inset:4px 0;border-top:1px solid currentColor;border-bottom:1px solid currentColor;opacity:.08}
+.flow-boosted .flowConnector{color:var(--cyan)}
+.flow-boosted .flowConnector::before{animation-duration:.45s}.flow-boosted .flowConnector i{animation-duration:.72s}
+.flow-warning .flowConnector{color:var(--amber)}
+.flow-warning .flowConnector::before{animation-duration:1.6s}.flow-warning .flowConnector i{animation-duration:2.2s;box-shadow:0 0 6px currentColor}
+.flow-recovered .flowConnector{color:var(--green)}
+.flow-recovered .flowConnector::before{animation-duration:.6s}.flow-recovered .flowConnector i{animation-duration:.9s}
+.flow-faulted .flowConnector{color:var(--amber)}
+.flow-faulted .flowConnector.stopped{color:var(--red);overflow:visible}
+.flow-faulted .flowConnector.stopped::before{animation:none;background:linear-gradient(90deg,currentColor 0 38%,transparent 38% 62%,currentColor 62%);opacity:.8}
+.flow-faulted .flowConnector.stopped::after{display:none}
+.flow-faulted .flowConnector.stopped i{animation:none;left:calc(50% - 3px);background:var(--red);box-shadow:0 0 10px rgba(255,94,97,.8)}
+.flow-faulted .flowConnector.stopped b::before,.flow-faulted .flowConnector.stopped b::after{content:"";position:absolute;left:50%;top:1px;width:1px;height:12px;background:var(--red);transform:rotate(36deg)}
+.flow-faulted .flowConnector.stopped b::after{transform:rotate(-36deg)}
+@keyframes flowDashes{to{background-position:9px 0}}
+@keyframes flowParticle{from{transform:translateX(0);opacity:0}12%{opacity:1}88%{opacity:1}to{transform:translateX(21px);opacity:0}}
+@media(max-width:560px){.machineRow{grid-template-columns:minmax(0,1fr) 10px minmax(0,1fr) 10px minmax(0,1fr) 10px minmax(0,1fr) 10px minmax(0,1fr)}.flowConnector::after{border-left-width:3px;border-top-width:3px;border-bottom-width:3px;top:7px}.flowConnector i{width:4px;height:4px;top:8px}@keyframes flowParticle{from{transform:translateX(0);opacity:0}12%{opacity:1}88%{opacity:1}to{transform:translateX(6px);opacity:0}}}
+@media(prefers-reduced-motion:reduce){.flowConnector::before,.flowConnector i{animation:none!important}.flowConnector i{left:calc(50% - 3px);opacity:.8}}

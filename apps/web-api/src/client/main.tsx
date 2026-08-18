@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useRef, useState} from "react";
+import React, {Fragment, useEffect, useMemo, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {Pulse as Activity} from "@phosphor-icons/react/dist/icons/Pulse";
 import {ArrowsLeftRight} from "@phosphor-icons/react/dist/icons/ArrowsLeftRight";
@@ -53,6 +53,19 @@ function DisturbanceSlider({label, value, min, max, step = 1, unit, onChange}: {
   return <label className="disturbanceSlider"><span>{label}<b>{value}{unit}</b></span><input type="range" min={min} max={max} step={step} value={value} onChange={(event) => onChange(Number(event.target.value))}/></label>;
 }
 
+type FlowState = "healthy" | "boosted" | "warning" | "faulted" | "recovered";
+function ProductionFlow({line, flowState, machineState = "healthy", machineLabel = "OK"}: {line: "A" | "B"; flowState: FlowState; machineState?: "healthy" | "warning" | "critical"; machineLabel?: string}) {
+  const machines = ["M-01", "M-02", "M-03", "M-04", "M-05"];
+  return <div className={`machineRow flow-${flowState}`} aria-label={`Line ${line} material flow`}>
+    {machines.map((machine, index) => <Fragment key={`${line}-${machine}`}>
+      <div className={`machineNode ${line === "B" && machine === "M-04" ? machineState : "healthy"}`}>
+        {line === "B" && machine === "M-04" && machineState !== "healthy" ? <Warning size={17} weight="fill"/> : <Cpu size={17}/>}<strong>{machine}</strong><span>{line === "B" && machine === "M-04" ? machineLabel : "OK"}</span>
+      </div>
+      {index < machines.length - 1 && <div className={`flowConnector ${flowState === "faulted" && (index === 2 || index === 3) ? "stopped" : ""}`} aria-hidden="true"><i/><b/></div>}
+    </Fragment>)}
+  </div>;
+}
+
 function App() {
   const [run, setRun] = useState<ScenarioRun | null>(null);
   const [agents, setAgents] = useState<AgentManifest | null>(null);
@@ -70,6 +83,9 @@ function App() {
   const latest = run?.telemetry.at(-1); const incident = run?.incident; const isRunning = run?.status === "RUNNING"; const benignComplete = run?.status === "COMPLETED" && !incident; const isResolved = incident?.stage === "RESOLVED"; const recovered = Boolean(run?.memories.length); const failedVerification = incident?.verifications.at(-1)?.result === "FAILED";
   const driftVisible = latest ? latest.coolantPressure < RECOVERY_ENVELOPE.minimumPressure || latest.outletTemperature > RECOVERY_ENVELOPE.maximumTemperature || latest.vibration > RECOVERY_ENVELOPE.maximumVibration : false;
   const machineState = isResolved ? "healthy" : incident ? "critical" : driftVisible ? "warning" : "healthy"; const machineLabel = machineState === "critical" ? "CRITICAL" : machineState === "warning" ? "DRIFT" : "OK";
+  const loadTransferred = Boolean(incident?.actions.some((action) => action.optionId === "option-shift"));
+  const lineBFlowState: FlowState = isResolved ? "recovered" : machineState === "critical" ? "faulted" : machineState === "warning" ? "warning" : "healthy";
+  const flowStatusLabel = loadTransferred ? "18% load transferred to Line A · flow rerouted" : lineBFlowState === "faulted" ? "Line B flow interrupted at M-04" : lineBFlowState === "warning" ? "Line B flow degrading near M-04" : "Autonomous material flow active";
   const health = isResolved ? 96 : incident ? Math.max(12, 100 - incident.processDeviationIndex) : driftVisible ? 78 : 98;
   const activeAgent = [...(run?.executions ?? [])].reverse().find((execution) => execution.status === "RUNNING")?.agent;
   const timeline = useMemo(() => (run?.audit ?? []).slice(-9), [run?.audit]);
@@ -84,7 +100,7 @@ function App() {
     <main className="commandCanvas">
       {error && <div className="errorBanner"><Warning size={18}/><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss error"><X size={16}/></button></div>}
       <section className="upperGrid">
-        <article className="panel factoryPanel"><div className="panelHead"><div><span>FACTORY DIGITAL TWIN</span><strong>Northstar Components Plant</strong></div><em><i/> Live</em></div><div className="productionLine"><header><strong>LINE A</strong><span>Precision assembly</span><b>{latest?.lineAThroughput ?? 72}% load</b></header><div className="machineRow">{["M-01", "M-02", "M-03", "M-04", "M-05"].map((machine) => <div className="machineNode healthy" key={`a-${machine}`}><Cpu size={17}/><strong>{machine}</strong><span>OK</span></div>)}</div></div><div className="productionLine"><header><strong>LINE B</strong><span>Thermal processing</span><b>{latest?.lineBThroughput ?? 100}% load</b></header><div className="machineRow">{["M-01", "M-02", "M-03", "M-04", "M-05"].map((machine) => <div className={`machineNode ${machine === "M-04" ? machineState : "healthy"}`} key={`b-${machine}`}>{machine === "M-04" && machineState !== "healthy" ? <Warning size={17} weight="fill"/> : <Cpu size={17}/>}<strong>{machine}</strong><span>{machine === "M-04" ? machineLabel : "OK"}</span></div>)}</div></div><div className="factoryLegend"><span><i className="ok"/> OK</span><span><i className="warn"/> Warning</span><span><i className="crit"/> Critical</span><strong>{incident?.actions.some((action) => action.optionId === "option-shift") ? "18% load transferred to Line A" : "Autonomous monitoring active"}</strong></div></article>
+        <article className="panel factoryPanel"><div className="panelHead"><div><span>FACTORY DIGITAL TWIN</span><strong>Northstar Components Plant</strong></div><em><i/> Live</em></div><div className="productionLine"><header><strong>LINE A</strong><span>Precision assembly</span><b>{latest?.lineAThroughput ?? 72}% load</b></header><ProductionFlow line="A" flowState={loadTransferred ? "boosted" : "healthy"}/></div><div className="productionLine"><header><strong>LINE B</strong><span>Thermal processing</span><b>{latest?.lineBThroughput ?? 100}% load</b></header><ProductionFlow line="B" flowState={lineBFlowState} machineState={machineState} machineLabel={machineLabel}/></div><div className="factoryLegend"><span><i className="ok"/> Flowing</span><span><i className="warn"/> Degraded</span><span><i className="crit"/> Interrupted</span><strong>{flowStatusLabel}</strong></div></article>
         <article className={`panel incidentHero ${incident && !isResolved ? "critical" : isResolved ? "recovered" : ""}`}><div className="panelHead"><div><span>{isResolved ? "RECOVERY RESULT" : benignComplete ? "RUN RESULT" : "ACTIVE INCIDENT"}</span><strong>{incidentTitle}</strong></div>{incident && <em>{isResolved ? "VERIFIED" : "CRITICAL"}</em>}</div>{incident ? <><p className="machineContext">Machine M-04 <b>•</b> Line B — Thermal processing</p><div className="deviationHero"><div><span>PROCESS DEVIATION INDEX</span><strong>{incident.processDeviationIndex}<small>/100</small></strong><em>{isResolved ? "Recovered" : "Critical"}</em></div><div><span>THRESHOLD PROJECTION</span><strong>{incident.projectedThresholdMinutes ? `${incident.projectedThresholdMinutes}m` : "—"}</strong><small>simulated operating time</small></div></div><p className="incidentSummary">{failedVerification ? "The first intervention changed throughput, but pressure and temperature remain outside the recovery envelope." : incident.summary}</p>{failedVerification && !recovered && <div className="failureCallout"><Warning size={20} weight="fill"/><div><strong>RECOVERY NOT VERIFIED</strong><span>Coordinator reopened planning after measured telemetry rejected attempt one.</span></div></div>}{recovered && <div className="successCallout"><CheckCircle size={22} weight="fill"/><div><strong>RECOVERY VERIFIED</strong><span>Pressure, temperature, and vibration returned inside the deterministic envelope.</span></div></div>}</> : <div className="healthyState"><ShieldCheck size={46}/><strong>{benignComplete ? "No intervention required" : "Autonomous monitoring active"}</strong><p>{benignComplete ? "The composed conditions remained below the correlated incident threshold. No agent action or work order was created." : "ShiftGuard is watching multiple hydraulic and operating signals for correlated drift."}</p><button onClick={() => setDrawerOpen(true)}><Play size={17} weight="fill"/> Compose an incident</button></div>}</article>
         <article className="panel tracePanel"><div className="panelHead"><div><span>AUTONOMOUS RESPONSE TRACE</span><strong>{currentStage}</strong></div><em><i/> Live</em></div><div className="traceList">{timeline.length ? timeline.map((event) => <div className={`traceEvent ${event.type.toLowerCase()}`} key={event.id}><time>{formatTime(event.timestamp)}</time><i/><div><strong>{event.title}</strong><span>{event.detail}</span></div><em>{event.type}</em></div>) : <div className="traceEmpty"><Activity size={28}/><p>No prompt is required. The detector starts the fleet when correlated drift crosses policy.</p></div>}</div></article>
       </section>

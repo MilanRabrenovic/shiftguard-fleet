@@ -14,6 +14,8 @@ Open **Demo Controls**, keep Cooling degradation / Nominal / Resistant / 4×, th
 
 Start cooling degradation. Show pressure, temperature and vibration diverge. The detector creates an incident only after correlated policy conditions hold.
 
+Use the factory map as the immediate visual explanation: flowing green connectors slow to amber, then the two links adjacent to M-04 stop and turn red when the incident is established.
+
 Briefly point to the measured-reference strip and shaded chart bands: UCI hydraulic test-rig data calibrates the degradation signature; the live line and intervention outcomes are the digital twin.
 
 ## 0:40–1:20 — Delegated investigation
@@ -31,6 +33,8 @@ Show throughput -8%, continued temperature rise and the Verification Agent rejec
 ## 2:15–2:55 — Replan and recover
 
 Coordinator replans. Shift 18% load to Line A. Show subsequent telemetry respond, independent recovery verification, work order and verified-memory promotion.
+
+Point to Line A accelerating in teal and Line B returning to verified green flow; the visual state is derived from the same persisted action and recovery state.
 
 ## 2:55–3:12 — Abstention
 

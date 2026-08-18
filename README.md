@@ -32,6 +32,8 @@ healthy telemetry
 → verified memory promotion
 ```
 
+The factory map visualizes the same state: healthy material flow moves between machines, degraded flow slows and turns amber, a failed M-04 interrupts adjacent connectors, and verified load transfer restores or reroutes the animation. Motion is disabled when the operating system requests reduced motion.
+
 Choose **Conflicting temperature sensor** to verify abstention: contradictory evidence creates a calibration work order and no production mutation.
 
 The Incident Lab also includes flow-restriction, pump-leakage and valve-lag presets. Select **Custom composite** to combine cooling loss, restricted flow, pump leakage, valve delay, extra load, sensor bias and independent process/sensor onset times. These are raw digital-twin inputs; the downstream investigator receives telemetry, not the selected scenario name or an expected answer. A sufficiently mild custom run correctly finishes with **No actionable deviation** and no intervention.
