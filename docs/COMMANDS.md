@@ -153,6 +153,15 @@ curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/api/v1/public/status
 
 Runtime, dual Gateway binding, Memory Bank, a governed tool-level Cloud Trace, enforced egress IAP and live ingress Model Armor request/response screening have passed verification. Safe ADK traffic returns HTTP 200 and poisoned input returns a real Model Armor HTTP 403 verdict. Hosted hero run `BVrfFoTRIVLG9fHfdSx3` completed under egress enforcement. The ten-run reliability gate is still open.
 
+Run the sequential hosted release matrix (10 resistant-cooling hero runs, sensor-conflict abstention and responsive valve recovery):
+
+```bash
+PATH="/Users/milanrabrenovic/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" \
+  npm run test:hosted-reliability
+```
+
+The command checks live mode, the four-minute limit, all four managed specialists, failed-first/recovered-second verification, idempotency, work-order and verified-memory promotion, abstention without mutation, a one-attempt alternate recovery and forbidden runtime metadata leakage. It runs sequentially and may take 30–45 minutes.
+
 Live poisoned-document probe (requires ADC and Node 24 on `PATH`):
 
 ```bash

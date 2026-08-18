@@ -79,7 +79,7 @@ export class AgentRuntimeSpecialistExecutor implements ShiftGuardAgentExecutor {
         ? "Delegate to Recovery Planner. Read the current incident, simulate the available bounded options, and explain the best defensible option. Do not claim that policy has authorized or executed it."
         : input.agent === "verification_agent"
           ? `Delegate to Verification Agent. Use get_verification_window for attempt ${Math.max(1, incident.recoveryAttempts)} and report the supplied deterministic result without changing it.`
-          : "Act as Incident Coordinator. Review the current persisted incident stage and state which specialist should work next and why.";
+          : "Act as Incident Coordinator. Do not transfer or call a tool. Review the current persisted incident stage and name the next specialist in plain text with one short reason.";
     const prompt = [
       "You are processing a live ShiftGuard digital-twin incident.",
       `Run ID: ${input.run.id}`,
@@ -87,18 +87,26 @@ export class AgentRuntimeSpecialistExecutor implements ShiftGuardAgentExecutor {
       `Current stage: ${incident.stage}`,
       task,
       "Use only persisted tool evidence. Scenario names and expected outcomes are not evidence.",
-      "Respond with a concise operator-facing summary."
+      "Respond with at most 100 words. Do not repeat raw telemetry or tool payloads."
     ].join("\n");
     const token = await this.auth.getAccessToken();
     if (!token) throw new Error("Agent Runtime authentication did not return an access token.");
     const resource = `projects/${this.projectId}/locations/${this.location}/reasoningEngines/${this.reasoningEngineId}`;
-    const response = await fetch(`https://${this.location}-aiplatform.googleapis.com/v1/${resource}:streamQuery`, {
-      method: "POST",
-      headers: {authorization: `Bearer ${token}`, "content-type": "application/json"},
-      body: JSON.stringify({classMethod: "stream_query", input: {user_id: `shiftguard-${input.run.id}`, message: prompt}}),
-      signal: AbortSignal.timeout(90_000)
-    });
-    const payload = await response.text();
+    const invoke = async (attempt: number): Promise<{response: Response; payload: string}> => {
+      const response = await fetch(`https://${this.location}-aiplatform.googleapis.com/v1/${resource}:streamQuery`, {
+        method: "POST",
+        headers: {authorization: `Bearer ${token}`, "content-type": "application/json"},
+        body: JSON.stringify({classMethod: "stream_query", input: {user_id: `shiftguard-${input.run.id}-${input.agent}-${attempt}`, message: prompt}}),
+        signal: AbortSignal.timeout(120_000)
+      });
+      return {response, payload: await response.text()};
+    };
+    let {response, payload} = await invoke(1);
+    const coordinatorPrecondition = input.agent === "incident_coordinator" && response.status === 400 && payload.includes("FAILED_PRECONDITION");
+    if (coordinatorPrecondition) {
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      ({response, payload} = await invoke(2));
+    }
     if (!response.ok) throw new Error(`Agent Runtime ${input.label} call failed with HTTP ${response.status}: ${payload.slice(0, 300)}`);
     const texts: string[] = [];
     for (const event of parseStreamingEvents(payload)) collectText(event, texts);

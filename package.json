@@ -30,6 +30,7 @@
     "doctor:agent-platform": "node scripts/doctor-agent-platform.mjs",
     "probe:model-armor": "node --import tsx scripts/probe-model-armor.ts",
     "probe:agent-gateway-ingress": "node --import tsx scripts/probe-agent-gateway-ingress.ts",
+    "test:hosted-reliability": "node --import tsx scripts/run-hosted-reliability.ts",
     "bootstrap:gcp": "node scripts/bootstrap-gcp.mjs",
     "seed:gcp": "node scripts/seed-gcp.mjs",
     "start": "npm run start -w @shadow-moc/web-api"

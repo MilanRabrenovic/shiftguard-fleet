@@ -101,6 +101,8 @@ def get_verification_window(run_id: str, incident_id: str, attempt: int) -> dict
 
 
 model = Gemini(model=MODEL, retry_options=types.HttpRetryOptions(attempts=3))
+specialist_response_config = types.GenerateContentConfig(temperature=0.1, max_output_tokens=512)
+coordinator_response_config = types.GenerateContentConfig(temperature=0.1, max_output_tokens=512)
 
 process_investigator = Agent(
     name="process_investigator",
@@ -109,9 +111,11 @@ process_investigator = Agent(
     instruction=(
         "Investigate only the incident you are given. Use get_incident_evidence. "
         "Return evidence for and against each hypothesis. Never request a mutation, "
-        "invent machine identifiers, or convert qualitative support into a danger probability."
+        "invent machine identifiers, or convert qualitative support into a danger probability. "
+        "Call the evidence tool once and finish with no more than 120 words."
     ),
     tools=[get_incident_evidence],
+    generate_content_config=specialist_response_config,
 )
 
 recovery_planner = Agent(
@@ -124,9 +128,10 @@ recovery_planner = Agent(
         "SWITCH_BACKUP_PUMP, RESET_VALVE_CONTROLLER, and CONTROLLED_SHUTDOWN. Deterministic application "
         "code—not this agent—selects, authorizes and executes actions. Never describe a simulated option "
         "as authorized or executed. A partial response is evidence "
-        "for replanning, not proof of recovery."
+        "for replanning, not proof of recovery. Simulate exactly two options, then finish with no more than 100 words."
     ),
     tools=[simulate_intervention],
+    generate_content_config=specialist_response_config,
 )
 
 verification_agent = Agent(
@@ -135,9 +140,11 @@ verification_agent = Agent(
     description="Independently evaluates post-action telemetry against recovery criteria.",
     instruction=(
         "Use get_verification_window. Report RECOVERED, PARTIAL, FAILED, or INCONCLUSIVE "
-        "from the supplied deterministic criteria. You cannot close an incident or promote memory."
+        "from the supplied deterministic criteria. You cannot close an incident or promote memory. "
+        "Call the verification tool once and finish with no more than 60 words."
     ),
     tools=[get_verification_window],
+    generate_content_config=specialist_response_config,
 )
 
 root_agent = Agent(
@@ -149,9 +156,12 @@ root_agent = Agent(
         "planning only after evidence exists, and verification only after a policy-authorized action. "
         "If verification fails or is partial, replan once using the measured response. If an action needs "
         "human approval, stop and wait. Escalate rather than loop or bypass policy. "
-        "Scenario names and expected outcomes are never valid operational evidence."
+        "Scenario names and expected outcomes are never valid operational evidence. For a specialist task, "
+        "transfer exactly once to the requested specialist and do not repeat that specialist's analysis. "
+        "For a coordinator-only task, finish with no more than 60 words."
     ),
     sub_agents=[process_investigator, recovery_planner, verification_agent],
+    generate_content_config=coordinator_response_config,
 )
 
 app = App(root_agent=root_agent, name="app")
