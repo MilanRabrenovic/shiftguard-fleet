@@ -17,6 +17,7 @@ RUNTIME_LOCATION = os.environ.get("AGENT_PLATFORM_REGION", "europe-west1")
 EXISTING_RESOURCE = os.environ.get("SHIFTGUARD_AGENT_RUNTIME_RESOURCE")
 TOOL_GATEWAY_URL = os.environ["SHIFTGUARD_TOOL_GATEWAY_URL"].rstrip("/")
 AGENT_GATEWAY_RESOURCE = os.environ.get("SHIFTGUARD_AGENT_GATEWAY_RESOURCE")
+AGENT_INGRESS_GATEWAY_RESOURCE = os.environ.get("SHIFTGUARD_AGENT_INGRESS_GATEWAY_RESOURCE")
 AGENT_GATEWAY_CA_B64 = os.environ.get("SHIFTGUARD_AGENT_GATEWAY_CA_B64")
 TOOL_INVOKER_SERVICE_ACCOUNT = os.environ.get("SHIFTGUARD_TOOL_INVOKER_SERVICE_ACCOUNT")
 STAGING_BUCKET = os.environ.get("SHIFTGUARD_AGENT_STAGING_BUCKET", "gs://shiftguard-agent-staging-757998470324")
@@ -66,10 +67,15 @@ deployment_config = {
     "labels": {"product": "shiftguard", "purpose": "live-fleet"},
 }
 
+if AGENT_GATEWAY_RESOURCE or AGENT_INGRESS_GATEWAY_RESOURCE:
+    gateway_config = {}
+    if AGENT_GATEWAY_RESOURCE:
+        gateway_config["agent_to_anywhere_config"] = {"agent_gateway": AGENT_GATEWAY_RESOURCE}
+    if AGENT_INGRESS_GATEWAY_RESOURCE:
+        gateway_config["client_to_agent_config"] = {"agent_gateway": AGENT_INGRESS_GATEWAY_RESOURCE}
+    deployment_config["agent_gateway_config"] = gateway_config
+
 if AGENT_GATEWAY_RESOURCE:
-    deployment_config["agent_gateway_config"] = {
-        "agent_to_anywhere_config": {"agent_gateway": AGENT_GATEWAY_RESOURCE},
-    }
     # Explicitly approved for this Runtime only. The specialists must place a
     # short-lived Agent Identity token in the Authorization header when they
     # invoke the private Cloud Run tool service through Agent Gateway. Google's

@@ -11,6 +11,11 @@ import agentplatform
 PROJECT_ID = os.environ.get("GOOGLE_CLOUD_PROJECT", "shadow-moc-hackathon")
 RUNTIME_LOCATION = os.environ.get("AGENT_PLATFORM_REGION", "europe-west1")
 RESOURCE_NAME = os.environ["SHIFTGUARD_AGENT_RUNTIME_RESOURCE"]
+PROBE_MESSAGE = os.environ.get(
+    "SHIFTGUARD_AGENT_RUNTIME_PROBE_MESSAGE",
+    "Run the ShiftGuard Phase 0 capability check now.",
+)
+PROBE_USER_ID = os.environ.get("SHIFTGUARD_AGENT_RUNTIME_PROBE_USER", "shiftguard-phase0")
 
 
 def main() -> None:
@@ -19,8 +24,8 @@ def main() -> None:
     results: list[dict[str, object]] = []
 
     for event in remote_agent.stream_query(
-        user_id="shiftguard-phase0",
-        message="Run the ShiftGuard Phase 0 capability check now.",
+        user_id=PROBE_USER_ID,
+        message=PROBE_MESSAGE,
     ):
         content = event.get("content") or {}
         text_parts = [

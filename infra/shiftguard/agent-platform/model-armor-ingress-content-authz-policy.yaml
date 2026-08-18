@@ -1,0 +1,10 @@
+name: shiftguard-ingress-model-armor-policy
+target:
+  resources:
+    - projects/shadow-moc-hackathon/locations/europe-west1/agentGateways/shiftguard-ingress
+policyProfile: CONTENT_AUTHZ
+action: CUSTOM
+customProvider:
+  authzExtension:
+    resources:
+      - projects/shadow-moc-hackathon/locations/europe-west1/authzExtensions/shiftguard-model-armor-authz

@@ -1,7 +1,7 @@
 # ShiftGuard Fleet — Project State
 
 **Last updated:** 2026-08-18
-**Current phase:** Local P0, the pre-Model-Armor hosted hero vertical slice, and direct live Model Armor blocking are verified. The three approved Service Extensions callout roles are attached and the Model Armor `CONTENT_AUTHZ` policy is live, but testing proved that intercepting native Vertex `generateContent` through the Agent-to-Anywhere extension returns HTTP 500 rather than a Model Armor verdict. The live incident path is therefore not release-ready until the policy is restricted to supported egress protocols and native Gemini screening is moved to a supported Runtime/ingress boundary.
+**Current phase:** Local P0 and the managed hosted vertical slice are verified through separate ingress/egress Gateways. Client-to-Agent Model Armor allows a safe ADK request and blocks a poisoned prompt before Runtime execution; hosted hero run `aO4cTc4fzOPBn9bYCMeX` subsequently completed the failed-action, replanning, recovery, work-order and verified-memory path. IAP enforcement and the hosted reliability matrix remain release gates.
 
 ## What works
 
@@ -40,6 +40,9 @@
 - Completed hosted hero run `0GvsagSsYkvFlYY1femJ`: autonomous detection, managed Coordinator/Investigator/Planner/Verifier calls, policy-authorized failed first intervention, replanning, successful second intervention, deterministic recovery, work order, `RESOLVED` state and live Memory Bank persistence.
 - Read-only Memory Bank verification returned managed memory `5545756880351002624` with the expected factory/machine scope and only the verified final intervention.
 - Cloud Trace `01dd6b6e1485bcb5dc25e863349299c8` contains the governed `/internal/tools/simulate-intervention` span from the successful hosted run; message-content capture remains disabled.
+- Persistent `shiftguard-ingress` Client-to-Agent Gateway is bound alongside `shiftguard-egress`. Its fail-closed `CONTENT_AUTHZ` policy screens ADK `reasoningEngines.streamQuery` request and response content with `shiftguard-prompt-guard`.
+- A live safe ingress request returned HTTP 200 and generated Model Armor `ALLOW` logs for both prompt and response. A poisoned maintenance request returned HTTP 403; Cloud Logging recorded `client_name=AGENT_GATEWAY`, `MATCH_FOUND`, `HIGH` prompt-injection confidence and `MODEL_ARMOR_SANITIZATION_VERDICT_BLOCK` on trace `46ce6bb65ffe86434c34b6e0e6daecb8`.
+- Post-ingress hosted hero run `aO4cTc4fzOPBn9bYCMeX` reached `RESOLVED` with two attempts (`FAILED`, then `RECOVERED`), one work order and one verified-memory projection.
 
 ## Verification record
 
@@ -81,19 +84,21 @@ Enabled platform/application APIs include Vertex AI, Agent Registry, Model Armor
 ## Not complete or verified
 
 - IAP remains deliberately in audit-only/dry-run. The governed path passes end to end, but enforcement must be enabled and reverified before submission.
-- The real `shiftguard-prompt-guard` template blocked the poisoned-maintenance fixture in `europe-west1`; Cloud Logging recorded `MATCH_FOUND`, `HIGH` prompt-injection confidence and `MODEL_ARMOR_SANITIZATION_VERDICT_BLOCK`.
+- The active Model Armor filter-version log warns that its current V2 alias is scheduled to become legacy on 2026-09-01. Template migration/revalidation is required before that date and requires a separately approved template administration change.
 - Managed Runtime logs and a tool-level Cloud Trace span are proven.
 - The Runtime-only `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False` opt-out remains deployed under explicit approval. Private Operations authentication now uses a five-minute, audience-bound OIDC token minted keylessly through the dedicated invoker identity.
-- `shiftguard-model-armor-authz` and `shiftguard-model-armor-policy` are attached to `shiftguard-egress` as a fail-closed `CONTENT_AUTHZ` layer. The temporary human `roles/modelarmor.admin` grant was removed after configuration. The Gateway output-card service account has the three explicitly approved callout roles. Hosted runs `o4H63GibYgLFadV6qs0x` and `FJHWnA7gD8bV4d2iZzmJ` exposed incompatible over-broad interception: first the managed sessions API, then native Vertex `generateContent`. Neither failure produced a Model Armor sanitize verdict, so neither counts as security proof.
+- `shiftguard-model-armor-policy` remains attached to egress but now matches only documented supported OpenAI-compatible/A2A paths; it no longer intercepts native Vertex `generateContent`. `shiftguard-ingress-model-armor-policy` is the proven ADK prompt/response boundary. The prior HTTP 500 transport failures remain documented and are not counted as security proof.
 - Ten hosted hero runs and two hosted control variations have not run.
+- `npm audit --omit=dev` currently reports 32 transitive findings, including one critical `tar` chain under the legacy Node `@google/adk` dependency that is installed in the monorepo image even though ShiftGuard's managed fleet is Python. Do not present the container as security-hardened until the unused Node ADK path is split/pruned or safely upgraded and the production audit is rerun.
 
 Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The category remains provisional until every required managed capability is demonstrated.
 
 ## Next priority
 
-1. Obtain explicit approval to restrict Gateway Model Armor matching to its documented supported egress protocols, restoring native Vertex Runtime operation without fail-open, then implement native Gemini screening at a supported Runtime/ingress boundary.
-2. Reprove a complete hosted hero run and a poisoned-input block without treating transport failures as security verdicts.
-3. Capture Gateway/IAP audit evidence, obtain separate approval to move IAP from dry-run to enforcement, and run ten hosted hero runs plus two hosted control variations.
+1. Capture Gateway/IAP audit evidence, obtain separate approval to move egress IAP from dry-run to enforcement, and reverify the governed tool path.
+2. Run ten consecutive hosted hero runs plus two hosted control variations and record timing/reliability evidence.
+3. Remove the unused vulnerable Node ADK dependency chain from production images, then rerun the production dependency audit.
+4. Migrate the Model Armor template away from the filter version scheduled to become legacy on 2026-09-01, then repeat safe/poison ingress proof.
 
 ## Handoff log
 
@@ -116,3 +121,4 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 - **2026-08-18 — Managed observability proven:** Read the Cloud Trace API after the hosted hero run and verified trace `01dd6b6e1485bcb5dc25e863349299c8` with a governed tool span for `/internal/tools/simulate-intervention`. Prompt/message content capture remains disabled.
 - **2026-08-18 — Model Armor direct proof and Gateway attachment:** Temporarily granted the explicitly approved human Model Armor administrator role, created regional template `shiftguard-prompt-guard`, and verified the poisoned-maintenance fixture was blocked with a HIGH prompt-injection match and a corresponding sanitize-operation log. Attached fail-closed `shiftguard-model-armor-authz` / `shiftguard-model-armor-policy` as a `CONTENT_AUTHZ` layer on `shiftguard-egress`, then removed the temporary human role. Gateway-path proof remains pending explicit approval for the three Google-documented Service Extensions service-agent roles.
 - **2026-08-18 — Model Armor Gateway compatibility test:** Granted the three explicitly approved roles to the Gateway output-card Service Extensions account. An all-JSON matcher broke managed session creation; narrowing to native Vertex `generateContent` allowed sessions but returned an empty 500 at model invocation, with no Model Armor sanitize log. Recorded both failed run IDs and stopped rather than claiming a block. Restoring supported protocol scope requires explicit approval because it reduces policy coverage; IAP remains unchanged in dry-run.
+- **2026-08-18 — Dual Gateway Model Armor proof:** Restricted egress Model Armor matching to documented supported API paths, created persistent `shiftguard-ingress`, attached the same regional template fail-closed, granted the two documented roles to the Reasoning Engine service agent and bound the existing Runtime to both Gateways. Safe ADK traffic returned 200; poisoned prompts returned real Model Armor 403/`BLOCK` verdicts, including trace `73f732213f1d13669767447aa374098a` from the committed repeatable probe. Hosted hero `aO4cTc4fzOPBn9bYCMeX` then reached `RESOLVED` with failed-first verification, replanning, measured recovery, work order and memory. Local verify passed 71/71 plus build; API revision `shiftguard-api-00006-x65` exposes the verified status. IAP remains `DRY_RUN`. A read-only production audit also exposed a pre-existing critical transitive `tar` chain under the unused Node ADK path; remediation is recorded as a release gate and no automatic breaking upgrade was applied.

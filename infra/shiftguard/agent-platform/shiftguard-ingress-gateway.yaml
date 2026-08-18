@@ -1,0 +1,5 @@
+name: shiftguard-ingress
+protocols:
+  - MCP
+googleManaged:
+  governedAccessPath: CLIENT_TO_AGENT

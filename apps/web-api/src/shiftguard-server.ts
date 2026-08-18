@@ -52,10 +52,10 @@ app.get("/api/v1/public/status", async () => ({
   mode: live ? "LIVE" : "RECORDED",
   autonomy: "SIMULATED_DIGITAL_TWIN_ONLY",
   services: live
-    ? {agentRuntime: "CONNECTED", registry: "CONNECTED", memoryBank: "CONNECTED", identity: "CONNECTED", gateway: "CONNECTED", modelArmor: "PENDING_VERIFICATION", observability: "MANAGED_TRACE_CONNECTED"}
+    ? {agentRuntime: "CONNECTED", registry: "CONNECTED", memoryBank: "CONNECTED", identity: "CONNECTED", gateway: "INGRESS_AND_EGRESS_CONNECTED", modelArmor: "CONNECTED", observability: "MANAGED_TRACE_CONNECTED"}
     : {agentRuntime: "NOT_CONFIGURED", registry: "NOT_CONFIGURED", memoryBank: "NOT_CONFIGURED", identity: "NOT_CONFIGURED", gateway: "NOT_CONFIGURED", modelArmor: "NOT_CONFIGURED", observability: "LOCAL_AUDIT_ONLY"},
   compliance: live
-    ? {fortifiedEnterpriseFleet: false, reason: "Runtime, Registry, Identity, Gateway, Memory Bank and managed tracing are verified live; Model Armor, IAP enforcement and hosted reliability remain release gates."}
+    ? {fortifiedEnterpriseFleet: false, reason: "Runtime, Registry, Identity, dual Gateway, ingress Model Armor, Memory Bank and managed tracing are verified live; IAP enforcement and hosted reliability remain release gates."}
     : {fortifiedEnterpriseFleet: false, reason: "Recorded mode does not claim managed Google execution."}
 }));
 
