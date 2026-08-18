@@ -14,5 +14,6 @@ httpRules:
         - paths:
             - prefix: /
     when: >
-      request.headers['content-type'] == 'application/json' ||
-      request.headers['content-type'].startsWith('text/')
+      !request.headers['content-type'].startsWith('application/grpc') &&
+      (request.path.endsWith(':generateContent') ||
+      request.path.endsWith(':streamGenerateContent'))

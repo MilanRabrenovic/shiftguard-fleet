@@ -1,7 +1,7 @@
 # ShiftGuard Fleet — Project State
 
 **Last updated:** 2026-08-18
-**Current phase:** Local P0, the complete hosted hero vertical slice, and direct live Model Armor blocking are verified. The Model Armor `CONTENT_AUTHZ` policy is attached to Agent Gateway, but the required least-privilege Service Extensions callout roles still need explicit approval and a Gateway-path rerun. IAP enforcement and the hosted reliability suite follow.
+**Current phase:** Local P0, the pre-Model-Armor hosted hero vertical slice, and direct live Model Armor blocking are verified. The three approved Service Extensions callout roles are attached and the Model Armor `CONTENT_AUTHZ` policy is live, but testing proved that intercepting native Vertex `generateContent` through the Agent-to-Anywhere extension returns HTTP 500 rather than a Model Armor verdict. The live incident path is therefore not release-ready until the policy is restricted to supported egress protocols and native Gemini screening is moved to a supported Runtime/ingress boundary.
 
 ## What works
 
@@ -84,16 +84,16 @@ Enabled platform/application APIs include Vertex AI, Agent Registry, Model Armor
 - The real `shiftguard-prompt-guard` template blocked the poisoned-maintenance fixture in `europe-west1`; Cloud Logging recorded `MATCH_FOUND`, `HIGH` prompt-injection confidence and `MODEL_ARMOR_SANITIZATION_VERDICT_BLOCK`.
 - Managed Runtime logs and a tool-level Cloud Trace span are proven.
 - The Runtime-only `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False` opt-out remains deployed under explicit approval. Private Operations authentication now uses a five-minute, audience-bound OIDC token minted keylessly through the dedicated invoker identity.
-- `shiftguard-model-armor-authz` and `shiftguard-model-armor-policy` are attached to `shiftguard-egress` as a fail-closed `CONTENT_AUTHZ` layer. The temporary human `roles/modelarmor.admin` grant was removed after configuration. Gateway callout verification is pending the documented Service Extensions service-agent roles.
+- `shiftguard-model-armor-authz` and `shiftguard-model-armor-policy` are attached to `shiftguard-egress` as a fail-closed `CONTENT_AUTHZ` layer. The temporary human `roles/modelarmor.admin` grant was removed after configuration. The Gateway output-card service account has the three explicitly approved callout roles. Hosted runs `o4H63GibYgLFadV6qs0x` and `FJHWnA7gD8bV4d2iZzmJ` exposed incompatible over-broad interception: first the managed sessions API, then native Vertex `generateContent`. Neither failure produced a Model Armor sanitize verdict, so neither counts as security proof.
 - Ten hosted hero runs and two hosted control variations have not run.
 
 Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The category remains provisional until every required managed capability is demonstrated.
 
 ## Next priority
 
-1. Obtain explicit approval for `roles/modelarmor.calloutUser`, `roles/serviceusage.serviceUsageConsumer`, and `roles/modelarmor.user` on the Service Extensions service agent, then prove blocking through the attached Gateway policy.
-2. Capture Gateway/IAP audit evidence, obtain separate approval to move IAP from dry-run to enforcement, and rerun the complete hero path.
-3. Run ten hosted hero runs and two hosted control variations before further UI feature work.
+1. Obtain explicit approval to restrict Gateway Model Armor matching to its documented supported egress protocols, restoring native Vertex Runtime operation without fail-open, then implement native Gemini screening at a supported Runtime/ingress boundary.
+2. Reprove a complete hosted hero run and a poisoned-input block without treating transport failures as security verdicts.
+3. Capture Gateway/IAP audit evidence, obtain separate approval to move IAP from dry-run to enforcement, and run ten hosted hero runs plus two hosted control variations.
 
 ## Handoff log
 
@@ -115,3 +115,4 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 - **2026-08-18 — Governed hosted hero proven:** Created the approved keyless `shiftguard-agent-invoker`, granted only Operations invoke and Agent Identity OIDC minting, registered/authorized IAM Credentials through Gateway, and redeployed the same Runtime. Fixed the Memory Bank REST path from the obsolete action form to `/memories:generate`. Hosted run `0GvsagSsYkvFlYY1femJ` completed with failed attempt one, successful attempt two, deterministic verification, work order, `RESOLVED` state and managed memory `5545756880351002624`. Local verify remained 71/71 plus build.
 - **2026-08-18 — Managed observability proven:** Read the Cloud Trace API after the hosted hero run and verified trace `01dd6b6e1485bcb5dc25e863349299c8` with a governed tool span for `/internal/tools/simulate-intervention`. Prompt/message content capture remains disabled.
 - **2026-08-18 — Model Armor direct proof and Gateway attachment:** Temporarily granted the explicitly approved human Model Armor administrator role, created regional template `shiftguard-prompt-guard`, and verified the poisoned-maintenance fixture was blocked with a HIGH prompt-injection match and a corresponding sanitize-operation log. Attached fail-closed `shiftguard-model-armor-authz` / `shiftguard-model-armor-policy` as a `CONTENT_AUTHZ` layer on `shiftguard-egress`, then removed the temporary human role. Gateway-path proof remains pending explicit approval for the three Google-documented Service Extensions service-agent roles.
+- **2026-08-18 — Model Armor Gateway compatibility test:** Granted the three explicitly approved roles to the Gateway output-card Service Extensions account. An all-JSON matcher broke managed session creation; narrowing to native Vertex `generateContent` allowed sessions but returned an empty 500 at model invocation, with no Model Armor sanitize log. Recorded both failed run IDs and stopped rather than claiming a block. Restoring supported protocol scope requires explicit approval because it reduces policy coverage; IAP remains unchanged in dry-run.
