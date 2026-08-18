@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import certifi
+import google.auth
 
 
 def _install_agent_gateway_ca() -> None:
@@ -31,6 +32,7 @@ def _install_agent_gateway_ca() -> None:
 _install_agent_gateway_ca()
 
 from google.auth.transport.requests import Request as GoogleAuthRequest
+from google.auth import impersonated_credentials
 from google.oauth2 import id_token
 from google.adk.agents import Agent
 from google.adk.apps import App
@@ -39,13 +41,40 @@ from google.genai import types
 
 MODEL = os.getenv("SHIFTGUARD_GEMINI_MODEL", "gemini-3.6-flash")
 TOOL_GATEWAY = os.getenv("SHIFTGUARD_TOOL_GATEWAY_URL", "").rstrip("/")
+TOOL_INVOKER_SERVICE_ACCOUNT = os.getenv("SHIFTGUARD_TOOL_INVOKER_SERVICE_ACCOUNT", "").strip()
+
+
+def _tool_identity_token() -> str:
+    """Mint a Cloud Run-compatible OIDC token without a service-account key."""
+    request = GoogleAuthRequest()
+    if not TOOL_INVOKER_SERVICE_ACCOUNT:
+        return id_token.fetch_id_token(request, TOOL_GATEWAY)
+
+    source_credentials, _ = google.auth.default(
+        scopes=["https://www.googleapis.com/auth/cloud-platform"]
+    )
+    target_credentials = impersonated_credentials.Credentials(
+        source_credentials=source_credentials,
+        target_principal=TOOL_INVOKER_SERVICE_ACCOUNT,
+        target_scopes=["https://www.googleapis.com/auth/cloud-platform"],
+        lifetime=300,
+    )
+    oidc_credentials = impersonated_credentials.IDTokenCredentials(
+        target_credentials=target_credentials,
+        target_audience=TOOL_GATEWAY,
+        include_email=True,
+    )
+    oidc_credentials.refresh(request)
+    if not oidc_credentials.token:
+        raise RuntimeError("IAM Credentials returned no OIDC token for the private tool gateway.")
+    return oidc_credentials.token
 
 
 def _gateway(path: str, payload: dict[str, Any], agent: str) -> dict[str, Any]:
     """Call the governed private tool gateway; fail closed when unconfigured."""
     if not TOOL_GATEWAY:
         raise RuntimeError("SHIFTGUARD_TOOL_GATEWAY_URL is required; no recorded fallback is allowed.")
-    token = id_token.fetch_id_token(GoogleAuthRequest(), TOOL_GATEWAY)
+    token = _tool_identity_token()
     request = urllib.request.Request(
         f"{TOOL_GATEWAY}{path}",
         data=json.dumps(payload).encode("utf-8"),

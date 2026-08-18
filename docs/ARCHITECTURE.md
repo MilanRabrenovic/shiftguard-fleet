@@ -53,7 +53,9 @@ High-risk options are persisted as `PROPOSED` and place the run in `AWAITING_APP
 
 The live Operations service invokes the real Agent Runtime resource and never falls back to recorded output. Runtime is deployed with the official Vertex `AdkApp` wrapper so managed sessions, Memory Bank and tracing use the supported runtime contract. Its specialists call only the registered private Operations URL. The Runtime is bound to the real `shiftguard-egress` Agent-to-Anywhere Gateway; the Gateway registry contains the Operations host plus the specific Google API hostname variants needed by Runtime, model and telemetry clients. IAP is attached in audit-only/dry-run mode while the path is validated.
 
-The source-based Runtime extends its normal CA bundle with the exact Gateway CA and keeps TLS verification enabled. The current remaining failure is authentication at private Cloud Run: manually forwarding an Agent Identity token in an HTTP Authorization header triggers Google's default Context-Aware Access/token-binding protection and returns HTTP 401. The documented opt-out weakens token replay protection and is therefore an explicit approval boundary, not an automatic deployment default.
+The source-based Runtime extends its normal CA bundle with the exact Gateway CA and keeps TLS verification enabled. The Runtime-only token-binding opt-out was explicitly approved and deployed, but a directly fetched Agent Identity credential is still not a Cloud Run-compatible OIDC token; Cloud Run rejects it with HTTP 401 before the application receives the request.
+
+The implemented but not yet cloud-configured solution uses a dedicated `shiftguard-agent-invoker` service account as the privilege-bearing identity. Agent Identity would receive only `roles/iam.serviceAccountOpenIdTokenCreator` on that account, which would receive only `run.invoker` on Operations. Runtime would ask IAM Credentials for a five-minute audience-bound OIDC token and would never store a service-account key. `iamcredentials.googleapis.com` must also be explicitly registered and endpoint-authorized through Agent Gateway before deployment.
 
 ## Agent topology
 

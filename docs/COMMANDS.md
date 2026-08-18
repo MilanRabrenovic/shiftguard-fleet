@@ -156,7 +156,7 @@ The Runtime is bound to the real Gateway, but the live app must continue to repo
 
 Do not run bootstrap, Terraform, deployment, Registry creation or other cloud mutation until the user supplies and approves the exact project ID.
 
-The approved project is `shadow-moc-hackathon`. Authentication, application Terraform, Firestore, Pub/Sub, Cloud Tasks, Cloud Run, the full ADK fleet and the persistent `shiftguard-egress` Agent-to-Anywhere Gateway in `europe-west1` were completed on 2026-08-18. IAP is attached in audit-only/dry-run mode. Do not set `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False`, move IAP to enforcement, or grant Model Armor administration without separate explicit approval.
+The approved project is `shadow-moc-hackathon`. Authentication, application Terraform, Firestore, Pub/Sub, Cloud Tasks, Cloud Run, the full ADK fleet and the persistent `shiftguard-egress` Agent-to-Anywhere Gateway in `europe-west1` were completed on 2026-08-18. IAP is attached in audit-only/dry-run mode. The user explicitly approved and the Runtime now carries `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False`; do not apply that setting to any other workload. Do not create the proposed tool-invoker service account/IAM bindings, move IAP to enforcement, or grant Model Armor administration without separate explicit approval.
 
 Before deployment, freeze:
 

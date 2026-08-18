@@ -18,6 +18,7 @@ EXISTING_RESOURCE = os.environ.get("SHIFTGUARD_AGENT_RUNTIME_RESOURCE")
 TOOL_GATEWAY_URL = os.environ["SHIFTGUARD_TOOL_GATEWAY_URL"].rstrip("/")
 AGENT_GATEWAY_RESOURCE = os.environ.get("SHIFTGUARD_AGENT_GATEWAY_RESOURCE")
 AGENT_GATEWAY_CA_B64 = os.environ.get("SHIFTGUARD_AGENT_GATEWAY_CA_B64")
+TOOL_INVOKER_SERVICE_ACCOUNT = os.environ.get("SHIFTGUARD_TOOL_INVOKER_SERVICE_ACCOUNT")
 STAGING_BUCKET = os.environ.get("SHIFTGUARD_AGENT_STAGING_BUCKET", "gs://shiftguard-agent-staging-757998470324")
 AGENT_PACKAGE = str(Path(__file__).resolve().parents[1] / "apps" / "agent-runtime" / "app")
 
@@ -69,8 +70,15 @@ if AGENT_GATEWAY_RESOURCE:
     deployment_config["agent_gateway_config"] = {
         "agent_to_anywhere_config": {"agent_gateway": AGENT_GATEWAY_RESOURCE},
     }
+    # Explicitly approved for this Runtime only. The specialists must place a
+    # short-lived Agent Identity token in the Authorization header when they
+    # invoke the private Cloud Run tool service through Agent Gateway. Google's
+    # default token-binding policy rejects that documented pattern with 401.
+    deployment_config["env_vars"]["GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES"] = "false"
 if AGENT_GATEWAY_CA_B64:
     deployment_config["env_vars"]["SHIFTGUARD_AGENT_GATEWAY_CA_B64"] = AGENT_GATEWAY_CA_B64
+if TOOL_INVOKER_SERVICE_ACCOUNT:
+    deployment_config["env_vars"]["SHIFTGUARD_TOOL_INVOKER_SERVICE_ACCOUNT"] = TOOL_INVOKER_SERVICE_ACCOUNT
 
 
 def deploy():
