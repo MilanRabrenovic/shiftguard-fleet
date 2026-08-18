@@ -138,6 +138,7 @@ Current resources:
 Public app       https://shiftguard-api-gv4pc65ieq-ew.a.run.app
 Private tools    https://shiftguard-operations-gv4pc65ieq-ew.a.run.app
 Agent Runtime    projects/757998470324/locations/europe-west1/reasoningEngines/1012527063879385088
+Agent Gateway    projects/shadow-moc-hackathon/locations/europe-west1/agentGateways/shiftguard-egress
 Firestore        projects/shadow-moc-hackathon/databases/shiftguard
 Cloud Tasks      projects/shadow-moc-hackathon/locations/europe-west1/queues/shiftguard-simulation
 ```
@@ -149,13 +150,13 @@ curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/readyz
 curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/api/v1/public/status
 ```
 
-The live app currently reports Gateway, Model Armor and Memory Bank as pending verification. Do not use the hosted hero run as submission proof until those labels change through real integration tests.
+The Runtime is bound to the real Gateway, but the live app must continue to report it as pending verification until a private Operations tool call completes through that path. Model Armor and Memory Bank are also pending. Do not use the hosted hero run as submission proof until those labels change through real integration tests.
 
 ## Cloud stop point
 
 Do not run bootstrap, Terraform, deployment, Registry creation or other cloud mutation until the user supplies and approves the exact project ID.
 
-The approved project is `shadow-moc-hackathon`. Authentication, application Terraform, Firestore, Pub/Sub, Cloud Tasks, Cloud Run and the full ADK fleet deployment in `europe-west1` were completed on 2026-08-18. Creating an Agent-to-Anywhere Gateway requires a separate, risk-aware approval because it establishes persistent governed egress. Service Extensions is also currently rejected by Google as restricted for this project, so IAP/Model Armor authorization attachment cannot yet be claimed.
+The approved project is `shadow-moc-hackathon`. Authentication, application Terraform, Firestore, Pub/Sub, Cloud Tasks, Cloud Run, the full ADK fleet and the persistent `shiftguard-egress` Agent-to-Anywhere Gateway in `europe-west1` were completed on 2026-08-18. IAP is attached in audit-only/dry-run mode. Do not set `GOOGLE_API_PREVENT_AGENT_TOKEN_SHARING_FOR_GCP_SERVICES=False`, move IAP to enforcement, or grant Model Armor administration without separate explicit approval.
 
 Before deployment, freeze:
 

@@ -4,10 +4,31 @@ This module is never imported by recorded mode. A live deployment must provide
 an authenticated tool gateway and pass the managed-service verification gate.
 """
 
+import base64
 import json
 import os
 import urllib.request
+from pathlib import Path
 from typing import Any
+
+import certifi
+
+
+def _install_agent_gateway_ca() -> None:
+    """Extend, never replace, the normal trust bundle with this Gateway's CA."""
+    encoded = os.getenv("SHIFTGUARD_AGENT_GATEWAY_CA_B64", "").strip()
+    if not encoded:
+        return
+    gateway_ca = base64.b64decode(encoded, validate=True).decode("ascii")
+    if "-----BEGIN CERTIFICATE-----" not in gateway_ca or "-----END CERTIFICATE-----" not in gateway_ca:
+        raise RuntimeError("SHIFTGUARD_AGENT_GATEWAY_CA_B64 is not a PEM certificate.")
+    bundle = Path("/tmp/shiftguard-agent-gateway-ca.pem")
+    bundle.write_text(Path(certifi.where()).read_text(encoding="utf-8") + "\n" + gateway_ca, encoding="utf-8")
+    for variable in ("REQUESTS_CA_BUNDLE", "SSL_CERT_FILE", "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH"):
+        os.environ[variable] = str(bundle)
+
+
+_install_agent_gateway_ca()
 
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token

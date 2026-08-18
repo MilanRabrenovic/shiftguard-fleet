@@ -16,6 +16,8 @@ PROJECT_ID = os.environ.get("GOOGLE_CLOUD_PROJECT", "shadow-moc-hackathon")
 RUNTIME_LOCATION = os.environ.get("AGENT_PLATFORM_REGION", "europe-west1")
 EXISTING_RESOURCE = os.environ.get("SHIFTGUARD_AGENT_RUNTIME_RESOURCE")
 TOOL_GATEWAY_URL = os.environ["SHIFTGUARD_TOOL_GATEWAY_URL"].rstrip("/")
+AGENT_GATEWAY_RESOURCE = os.environ.get("SHIFTGUARD_AGENT_GATEWAY_RESOURCE")
+AGENT_GATEWAY_CA_B64 = os.environ.get("SHIFTGUARD_AGENT_GATEWAY_CA_B64")
 STAGING_BUCKET = os.environ.get("SHIFTGUARD_AGENT_STAGING_BUCKET", "gs://shiftguard-agent-staging-757998470324")
 AGENT_PACKAGE = str(Path(__file__).resolve().parents[1] / "apps" / "agent-runtime" / "app")
 
@@ -35,6 +37,7 @@ deployment_config = {
         "google-auth>=2.40.0",
         "google-cloud-aiplatform[agent_engines,adk]==1.164.0",
         "cloudpickle==3.1.2",
+        "certifi>=2025.0.0",
         "pydantic==2.13.4",
         "opentelemetry-instrumentation-google-genai>=0.4b0",
         "opentelemetry-instrumentation-sqlite3",
@@ -61,6 +64,13 @@ deployment_config = {
     "max_instances": 2,
     "labels": {"product": "shiftguard", "purpose": "live-fleet"},
 }
+
+if AGENT_GATEWAY_RESOURCE:
+    deployment_config["agent_gateway_config"] = {
+        "agent_to_anywhere_config": {"agent_gateway": AGENT_GATEWAY_RESOURCE},
+    }
+if AGENT_GATEWAY_CA_B64:
+    deployment_config["env_vars"]["SHIFTGUARD_AGENT_GATEWAY_CA_B64"] = AGENT_GATEWAY_CA_B64
 
 
 def deploy():
