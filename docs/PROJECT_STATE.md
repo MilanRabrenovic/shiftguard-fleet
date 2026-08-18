@@ -1,7 +1,7 @@
 # ShiftGuard Fleet — Project State
 
 **Last updated:** 2026-08-18
-**Current phase:** Local P0 and live-boundary source are verified. Google authentication/project preflight passed; the first managed-service mutation is awaiting explicit approval.
+**Current phase:** Local P0 is verified. The approved Phase 0 managed Agent Runtime probe is live in `europe-west1`; full ShiftGuard cloud integration has not started.
 
 ## What works
 
@@ -27,6 +27,9 @@
 - Read-only Agent Platform environment/region preflight.
 - Poisoned-maintenance Model Armor fixture.
 - UCI hydraulic test-rig calibration artifact derived from 30 isolated measured cycles, detector/simulator ratio mapping, chart reference bands and CC BY 4.0 attribution. Raw source data is not committed and intervention outcomes remain simulated.
+- Real Phase 0 Agent Runtime resource in `shadow-moc-hackathon` / `europe-west1`, deployed with Google ADK 2.7.1, Gemini 3.6 Flash through the global Vertex endpoint and `AGENT_IDENTITY`.
+- Successful managed invocation returning `SHIFTGUARD_RUNTIME_OK`; Cloud Logging records the real `gemini-3.6-flash` request and HTTP 200 response.
+- Automatic real Agent Registry record whose Agent ID points to the same deployed Reasoning Engine. This is the one deployed probe/orchestrator record, not four fabricated specialist records.
 
 ## Verification record
 
@@ -44,7 +47,7 @@ The suite includes deterministic detector, UCI calibration-boundary, policy, att
 
 The system shell still resolves Node 20.19.5. Verification was therefore run with the bundled Node 24.19.0 runtime explicitly prepended to `PATH`. That runtime satisfies the repository's Node requirement.
 
-Google preflight verified on 2026-08-18:
+Google Phase 0 verified on 2026-08-18:
 
 ```text
 Project              shadow-moc-hackathon
@@ -54,20 +57,24 @@ Active account       developsolid@gmail.com
 Project IAM          roles/owner
 gcloud               580.0.0
 ADC quota project    shadow-moc-hackathon
-Cloud mutations      none
+Runtime region       europe-west1
+Gemini endpoint      global
+Agent Runtime        reasoningEngines/1012527063879385088
+Agent Identity       AGENT_IDENTITY (dedicated effective principal)
+Agent Registry       automatic record verified
+Gemini invocation    SHIFTGUARD_RUNTIME_OK
+Cloud Logging        managed Runtime model request + HTTP 200 verified
 ```
 
-The proposed co-located managed-service region is `europe-west1`; Gemini 3.6 uses the `global` model endpoint. Firestore and the Agent Platform APIs are still disabled/uncreated and no regional resource has been committed yet.
+Enabled for the approved probe: Vertex AI, Agent Registry, Model Armor, Artifact Registry, Cloud Build, IAM Credentials, Cloud Resource Manager, Telemetry, Logging, Monitoring and Cloud Trace APIs. The staging bucket is `gs://shiftguard-agent-staging-757998470324`. The Runtime identity has only the additional observability writer roles required by Google's tracing setup. Firestore, Pub/Sub/Tasks application resources, Gateway and full ShiftGuard services remain unprovisioned.
 
 ## Not complete or verified
 
-- The Google Cloud project is approved, authenticated and billing-enabled, but the proposed `europe-west1` Agent Platform combination still requires the user's resource-creation approval.
-- No Agent Runtime deployment or invocation.
-- No real Agent Registry record.
+- The full four-agent ShiftGuard fleet has not been deployed; the live resource is intentionally a no-tools capability probe.
 - No Memory Bank write/retrieval.
-- No Agent Identity or Agent Gateway enforcement.
+- Agent Identity is proven on the probe, but Agent Gateway enforcement is not configured.
 - No real Model Armor poisoned-document test.
-- No managed Agent Observability trace.
+- Managed Runtime logs are proven. Cloud Trace spans have not yet appeared through the Trace list API after first-time telemetry setup, so trace proof remains incomplete.
 - Firestore/Pub/Sub/Cloud Tasks and the Operations service are not integrated into a deployed live topology.
 - The ShiftGuard Terraform is validated but unplanned and unapplied. Agent Platform resources are intentionally absent until Phase 0 resolves their supported APIs and regions.
 - Ten hosted hero runs and two hosted control variations have not run.
@@ -76,14 +83,12 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 
 ## Next priority
 
-1. Obtain explicit approval to enable the named APIs and create the minimal paid Runtime probe in `shadow-moc-hackathon`.
-2. Freeze `europe-west1` for Runtime/Registry/Gateway/Firestore and `global` for the Gemini 3.6 endpoint after the probe confirms availability.
-3. Deploy a minimal Python ADK probe and verify Runtime, Registry and trace visibility.
-4. Decide the honest Registry topology.
-5. Plan/apply the isolated ShiftGuard Terraform after explicit project approval; do not touch `shadow-moc-free`.
-6. Deploy and connect the private Operations tool gateway and Firestore state to Agent Runtime.
-7. Prove Memory Bank, Identity, Gateway, Model Armor and Observability.
-8. Run the hosted release gates before additional features.
+1. Recheck Cloud Trace after its first-project storage initialization; do not claim trace completion until a span is visible.
+2. Keep the honest Registry topology as one deployed fleet/orchestrator record with four internal ADK specialists unless the specialists later gain genuine independent endpoints.
+3. Obtain a separate explicit approval before provisioning Firestore/Pub/Sub/Cloud Tasks, applying ShiftGuard Terraform or deploying the full Operations service/fleet.
+4. Connect the private Operations tool gateway and durable state to the full Agent Runtime fleet.
+5. Prove Memory Bank, Gateway and the real Model Armor poisoned-document path.
+6. Run the hosted release gates before additional features.
 
 ## Handoff log
 
@@ -97,3 +102,4 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 - **2026-08-18 — State-driven factory flow:** Added stable CSS material-flow connectors between machines: green/teal motion for healthy or rerouted production, slower amber motion during degradation, and stopped red breaks adjacent to failed M-04. Added reduced-motion behavior and verified the unchanged 67-test and two-browser-journey gates.
 - **2026-08-18 — Causal recovery engine:** Replaced the fixed two-action playback with cause-specific planning, independent causal simulator effects, variable verification windows, partial recovery, bounded escalation and real approval/rejection handling. Verified 71 tests, a production build and three Chrome journeys. The local pre-Google product is complete; no cloud mutation occurred.
 - **2026-08-18 — Google authentication preflight:** Installed gcloud 580.0.0, authenticated user and ADC as `developsolid@gmail.com`, selected the explicitly approved `shadow-moc-hackathon` project, verified active billing and Owner access, and reviewed current official Agent Platform location constraints. No API was enabled and no cloud resource was created.
+- **2026-08-18 — Phase 0 managed Runtime probe:** Enabled the approved platform/telemetry APIs, created a regional staging bucket and deployed one no-tools Google ADK probe to Agent Runtime in `europe-west1` with a dedicated Agent Identity. A live Gemini 3.6 Flash invocation returned `SHIFTGUARD_RUNTIME_OK`; managed logs and the automatically generated Agent Registry record were verified. Cloud Trace storage has not returned a span yet and remains an explicit open check. No Firestore, Gateway, application Terraform or legacy Spanner mutation occurred.

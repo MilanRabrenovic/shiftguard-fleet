@@ -134,7 +134,7 @@ This is separate from the legacy Terraform and never references `shadow-moc-free
 
 Do not run bootstrap, Terraform, deployment, Registry creation or other cloud mutation until the user supplies and approves the exact project ID.
 
-The approved project is now `shadow-moc-hackathon`. Local authentication and read-only preflight passed on 2026-08-18. API enablement, resource creation, Terraform planning/apply and Agent Runtime deployment still require the next explicit approval.
+The approved Phase 0 probe project is `shadow-moc-hackathon`. Authentication, API activation and one minimal Agent Runtime deployment in `europe-west1` were approved and completed on 2026-08-18. That approval does **not** authorize ShiftGuard Terraform apply, Firestore/application infrastructure, Gateway, the full fleet deployment, or destructive cleanup.
 
 Before deployment, freeze:
 
@@ -148,3 +148,50 @@ FIRESTORE_LOCATION
 ```
 
 The existing `npm run bootstrap:gcp` and `infra/terraform` source belong to the Shadow MOC baseline. Do not use them for ShiftGuard. ShiftGuard infrastructure lives under `infra/shiftguard/terraform` and remains validation-only until resource-creation approval.
+
+## Phase 0 managed Agent Runtime probe
+
+The local Homebrew link may not expose `gcloud` on `PATH`; the installed executable is currently:
+
+```bash
+/usr/local/share/google-cloud-sdk/bin/gcloud --version
+```
+
+The probe uses an ignored temporary Python 3.12 environment. Recreate it if absent:
+
+```bash
+python3.12 -m venv tmp/agent-runtime-venv
+tmp/agent-runtime-venv/bin/pip install -e apps/agent-runtime
+```
+
+The existing managed probe is:
+
+```text
+projects/757998470324/locations/europe-west1/reasoningEngines/1012527063879385088
+```
+
+Invoke it without creating a resource:
+
+```bash
+GOOGLE_CLOUD_PROJECT=shadow-moc-hackathon \
+AGENT_PLATFORM_REGION=europe-west1 \
+SHIFTGUARD_AGENT_RUNTIME_RESOURCE=projects/757998470324/locations/europe-west1/reasoningEngines/1012527063879385088 \
+tmp/agent-runtime-venv/bin/python scripts/invoke-agent-runtime-probe.py
+```
+
+Verify the real Registry entry and managed logs:
+
+```bash
+/usr/local/share/google-cloud-sdk/bin/gcloud agent-registry agents list \
+  --project=shadow-moc-hackathon \
+  --location=europe-west1 \
+  --filter="displayName:'ShiftGuard'"
+
+/usr/local/share/google-cloud-sdk/bin/gcloud logging read \
+  'SEARCH("1012527063879385088")' \
+  --project=shadow-moc-hackathon \
+  --freshness=30m \
+  --limit=30
+```
+
+`scripts/deploy-agent-runtime-probe.py` creates a new resource only when `SHIFTGUARD_AGENT_RUNTIME_RESOURCE` is absent. Supplying that variable updates the named probe in place. Do not run create/update without explicit cloud-mutation approval.

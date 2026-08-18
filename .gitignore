@@ -8,6 +8,8 @@ test-results/
 .env.*
 !.env.example
 *.log
+__pycache__/
+*.egg-info/
 runtime-data/
 tmp/
 terraform.tfstate

@@ -51,7 +51,7 @@ An authorized action appends a variable-length settling window produced by the d
 
 High-risk options are persisted as `PROPOSED` and place the run in `AWAITING_APPROVAL`. No simulator mutation occurs while pending. Approval changes the state, reruns deterministic policy with the current version and identity, then executes and verifies; rejection records the decision and escalates. A verified safe shutdown is shown as a stopped line, not as normal production recovery.
 
-The current source is intentionally not wired to a guessed Agent Runtime endpoint. Phase 0 must first prove the real regional Runtime/Gateway invocation contract, then connect this boundary without a fallback.
+The application source is intentionally not wired to a guessed Agent Runtime endpoint. Phase 0 has now proven a real Google ADK deployment/invocation contract in `europe-west1`, with Gemini on the global endpoint and a dedicated Agent Identity. The deployed resource is a no-tools probe; the private Operations boundary still requires a separately approved Gateway/full-fleet integration.
 
 ## Agent topology
 
@@ -60,7 +60,7 @@ The current source is intentionally not wired to a guessed Agent Runtime endpoin
 - **Planner:** intervention simulation and policy-gateway requests; cannot execute directly.
 - **Verifier:** post-action evidence and recovery-envelope reads; cannot resolve the incident.
 
-The current Python deployment is one fleet/orchestrator with internal sub-agents. Phase 0 must decide whether that remains the honest Registry representation. Local manifest data is explicitly not Registry data.
+The intended Python deployment is one fleet/orchestrator with internal sub-agents. The Phase 0 no-tools probe automatically produced one real Agent Registry record linked to its Runtime resource, confirming that the honest production representation should be one deployed fleet record unless specialists later expose genuine independent endpoints. Local manifest data is explicitly not Registry data.
 
 ## State and safety
 
@@ -81,5 +81,7 @@ Recorded mode stores a clearly labelled local verified-memory record. Live mode 
 ## Fleet compliance
 
 Cloud Run/IAM/Firestore fallbacks may preserve functionality but do not satisfy the named managed-service requirements. Submission claims are gated on real Runtime, Registry, Memory Bank, Identity, Gateway, Model Armor and Observability proof.
+
+Phase 0 currently proves real Runtime, Gemini execution, Agent Identity, automatic Registry discovery and managed Runtime logs. It does not yet prove the full fleet, Memory Bank, Gateway, Model Armor enforcement or a visible Cloud Trace span. Those remain release gates rather than inferred capabilities.
 
 The ShiftGuard Terraform directory provisions only known application infrastructure and deliberately excludes the managed Agent Platform resources until Phase 0 feasibility is proven. It has no dependency on the legacy Spanner instance.

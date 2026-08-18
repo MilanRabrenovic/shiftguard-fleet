@@ -46,7 +46,7 @@ High-risk shutdown is a genuine stop point: the backend persists a proposed acti
 
 Recorded mode uses deterministic local adapters and a telemetry-driven heuristic investigator/planner, and labels itself accordingly. It proves causal simulator, policy, verification, approval and state-machine behavior; it does not prove Gemini judgment. It does not claim Agent Runtime, Agent Registry, Memory Bank, Agent Identity, Agent Gateway, Model Armor or managed Agent Observability execution.
 
-The Python ADK fleet and Google persistence/scheduling adapters are source-complete foundations, but no managed service has been provisioned or verified. Live cloud work is blocked until an exact billing-enabled project is supplied and explicitly approved.
+The Python ADK fleet and Google persistence/scheduling adapters are source-complete foundations. A minimal Phase 0 ADK probe has now been deployed to real Agent Runtime in `shadow-moc-hackathon` / `europe-west1`, invoked Gemini 3.6 Flash successfully, used a dedicated Agent Identity, appeared automatically in Agent Registry, and emitted managed Runtime logs. This probe deliberately has no factory tools; it proves platform feasibility, not the live ShiftGuard incident workflow. Memory Bank, Agent Gateway, Model Armor, Firestore and the full four-agent fleet are not connected yet.
 
 Automatic actions affect the synthetic digital twin only. ShiftGuard does not certify equipment, predict accidents or directly control industrial machinery.
 
