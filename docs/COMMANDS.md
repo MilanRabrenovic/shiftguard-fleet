@@ -134,6 +134,8 @@ This is separate from the legacy Terraform and never references `shadow-moc-free
 
 Do not run bootstrap, Terraform, deployment, Registry creation or other cloud mutation until the user supplies and approves the exact project ID.
 
+The approved project is now `shadow-moc-hackathon`. Local authentication and read-only preflight passed on 2026-08-18. API enablement, resource creation, Terraform planning/apply and Agent Runtime deployment still require the next explicit approval.
+
 Before deployment, freeze:
 
 ```text
@@ -145,4 +147,4 @@ GATEWAY_LOCATION
 FIRESTORE_LOCATION
 ```
 
-The existing `npm run bootstrap:gcp` and `infra/terraform` source belong to the Shadow MOC baseline. Do not use them for ShiftGuard. ShiftGuard infrastructure lives under `infra/shiftguard/terraform` and remains validation-only until project approval.
+The existing `npm run bootstrap:gcp` and `infra/terraform` source belong to the Shadow MOC baseline. Do not use them for ShiftGuard. ShiftGuard infrastructure lives under `infra/shiftguard/terraform` and remains validation-only until resource-creation approval.
