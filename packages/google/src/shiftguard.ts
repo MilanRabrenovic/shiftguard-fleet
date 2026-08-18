@@ -1,13 +1,14 @@
 import {Firestore} from "@google-cloud/firestore";
 import {CloudTasksClient} from "@google-cloud/tasks";
 import {PubSub} from "@google-cloud/pubsub";
+import {GoogleAuth} from "google-auth-library";
 import type {ScenarioControl, ScenarioRun} from "@shadow-moc/contracts";
-import type {RunListener, ScenarioRepository} from "@shadow-moc/domain";
+import type {RunListener, ScenarioRepository, ShiftGuardAgentExecutor, VerifiedMemorySink} from "@shadow-moc/domain";
 
 export class FirestoreScenarioRepository implements ScenarioRepository {
   private readonly firestore: Firestore;
-  public constructor(projectId: string, private readonly collection = "shiftguardScenarioRuns") {
-    this.firestore = new Firestore({projectId});
+  public constructor(projectId: string, private readonly collection = "shiftguardScenarioRuns", databaseId = "shiftguard") {
+    this.firestore = new Firestore({projectId, databaseId});
   }
   public async create(controls: ScenarioControl): Promise<ScenarioRun> {
     const ref = this.firestore.collection(this.collection).doc();
@@ -37,6 +38,109 @@ export class FirestoreScenarioRepository implements ScenarioRepository {
   }
 }
 
+const collectText = (value: unknown, output: string[]): void => {
+  if (Array.isArray(value)) {for (const item of value) collectText(item, output); return;}
+  if (!value || typeof value !== "object") return;
+  for (const [key, candidate] of Object.entries(value)) {
+    if (key === "text" && typeof candidate === "string") output.push(candidate);
+    else collectText(candidate, output);
+  }
+};
+
+const parseStreamingEvents = (payload: string): unknown[] => {
+  const trimmed = payload.trim();
+  if (!trimmed) return [];
+  try {const parsed = JSON.parse(trimmed); return Array.isArray(parsed) ? parsed : [parsed];} catch {}
+  const events: unknown[] = [];
+  for (const line of trimmed.split(/\r?\n/)) {
+    const candidate = line.startsWith("data:") ? line.slice(5).trim() : line.trim();
+    if (!candidate || candidate === "[DONE]") continue;
+    try {events.push(JSON.parse(candidate));} catch {}
+  }
+  return events;
+};
+
+export class AgentRuntimeSpecialistExecutor implements ShiftGuardAgentExecutor {
+  public readonly kind = "AGENT_RUNTIME" as const;
+  private readonly auth = new GoogleAuth({scopes: ["https://www.googleapis.com/auth/cloud-platform"]});
+
+  public constructor(
+    private readonly projectId: string,
+    private readonly location: string,
+    private readonly reasoningEngineId: string
+  ) {}
+
+  public async execute(input: Parameters<ShiftGuardAgentExecutor["execute"]>[0]): Promise<string> {
+    const incident = input.run.incident;
+    if (!incident) throw new Error(`${input.label} cannot run before an incident exists.`);
+    const task = input.agent === "process_investigator"
+      ? "Delegate to Process Investigator. Use get_incident_evidence and report supporting and contradicting operational evidence."
+      : input.agent === "recovery_planner"
+        ? "Delegate to Recovery Planner. Read the current incident, simulate the available bounded options, and explain the best defensible option. Do not claim that policy has authorized or executed it."
+        : input.agent === "verification_agent"
+          ? `Delegate to Verification Agent. Use get_verification_window for attempt ${Math.max(1, incident.recoveryAttempts)} and report the supplied deterministic result without changing it.`
+          : "Act as Incident Coordinator. Review the current persisted incident stage and state which specialist should work next and why.";
+    const prompt = [
+      "You are processing a live ShiftGuard digital-twin incident.",
+      `Run ID: ${input.run.id}`,
+      `Incident ID: ${incident.id}`,
+      `Current stage: ${incident.stage}`,
+      task,
+      "Use only persisted tool evidence. Scenario names and expected outcomes are not evidence.",
+      "Respond with a concise operator-facing summary."
+    ].join("\n");
+    const token = await this.auth.getAccessToken();
+    if (!token) throw new Error("Agent Runtime authentication did not return an access token.");
+    const resource = `projects/${this.projectId}/locations/${this.location}/reasoningEngines/${this.reasoningEngineId}`;
+    const response = await fetch(`https://${this.location}-aiplatform.googleapis.com/v1/${resource}:streamQuery`, {
+      method: "POST",
+      headers: {authorization: `Bearer ${token}`, "content-type": "application/json"},
+      body: JSON.stringify({classMethod: "stream_query", input: {user_id: `shiftguard-${input.run.id}`, message: prompt}}),
+      signal: AbortSignal.timeout(90_000)
+    });
+    const payload = await response.text();
+    if (!response.ok) throw new Error(`Agent Runtime ${input.label} call failed with HTTP ${response.status}: ${payload.slice(0, 300)}`);
+    const texts: string[] = [];
+    for (const event of parseStreamingEvents(payload)) collectText(event, texts);
+    const summary = texts.at(-1)?.trim();
+    if (!summary) throw new Error(`Agent Runtime ${input.label} returned no operator-facing text. Response: ${payload.slice(0, 500)}`);
+    return summary.slice(0, 1200);
+  }
+}
+
+export class AgentPlatformMemoryBank implements VerifiedMemorySink {
+  public readonly kind = "MEMORY_BANK" as const;
+  private readonly auth = new GoogleAuth({scopes: ["https://www.googleapis.com/auth/cloud-platform"]});
+
+  public constructor(
+    private readonly projectId: string,
+    private readonly location: string,
+    private readonly reasoningEngineId: string
+  ) {}
+
+  public async promote({run, memory}: Parameters<VerifiedMemorySink["promote"]>[0]): Promise<void> {
+    if (run.incident?.stage !== "RECOVERED" || !run.incident.verifications.some((item) => item.result === "RECOVERED")) {
+      throw new Error("Memory Bank promotion requires a deterministically verified recovery.");
+    }
+    const token = await this.auth.getAccessToken();
+    if (!token) throw new Error("Memory Bank authentication did not return an access token.");
+    const parent = `projects/${this.projectId}/locations/${this.location}/reasoningEngines/${this.reasoningEngineId}`;
+    const response = await fetch(`https://${this.location}-aiplatform.googleapis.com/v1beta1/${parent}:generateMemories`, {
+      method: "POST",
+      headers: {authorization: `Bearer ${token}`, "content-type": "application/json"},
+      body: JSON.stringify({
+        directMemoriesSource: {directMemories: [{fact: `${memory.cause}. Verified intervention: ${memory.intervention}. ${memory.outcome}.`}]},
+        scope: {factory_id: "factory-northstar", machine_id: run.incident.machineId}
+      }),
+      signal: AbortSignal.timeout(30_000)
+    });
+    const payload = await response.text();
+    if (!response.ok) throw new Error(`Memory Bank promotion failed with HTTP ${response.status}: ${payload.slice(0, 300)}`);
+    const operation = JSON.parse(payload) as {name?: string};
+    if (!operation.name) throw new Error("Memory Bank accepted no long-running operation resource.");
+  }
+}
+
 export class ShiftGuardEventPublisher {
   private readonly pubsub: PubSub;
   public constructor(projectId: string, private readonly topicName: string) {this.pubsub = new PubSub({projectId});}
@@ -61,5 +165,39 @@ export class CloudTasksSimulationScheduler {
     }});
     if (!task.name) throw new Error("Cloud Tasks created a task without a resource name.");
     return task.name;
+  }
+
+  public async scheduleRun(runId: string, delaySeconds = 0): Promise<string> {
+    const [task] = await this.client.createTask({parent: this.queuePath, task: {
+      scheduleTime: {seconds: Math.floor(Date.now() / 1000) + delaySeconds},
+      httpRequest: {
+        httpMethod: "POST",
+        url: `${this.callbackUrl.replace(/\/$/, "")}/internal/scenario-runs/${encodeURIComponent(runId)}/start`,
+        oidcToken: {serviceAccountEmail: this.serviceAccountEmail},
+        headers: {"content-type": "application/json"},
+        body: Buffer.from("{}").toString("base64")
+      }
+    }});
+    if (!task.name) throw new Error("Cloud Tasks created a run task without a resource name.");
+    return task.name;
+  }
+}
+
+export class AuthenticatedOperationsClient {
+  private readonly auth = new GoogleAuth();
+  public constructor(private readonly baseUrl: string) {}
+
+  private async post(path: string, body?: unknown): Promise<ScenarioRun> {
+    const client = await this.auth.getIdTokenClient(this.baseUrl);
+    const response = await client.request<ScenarioRun>({url: `${this.baseUrl}${path}`, method: "POST", data: body ?? {}});
+    return response.data;
+  }
+
+  public approve(incidentId: string, actionId: string, approver: string): Promise<ScenarioRun> {
+    return this.post(`/internal/incidents/${encodeURIComponent(incidentId)}/actions/${encodeURIComponent(actionId)}/approve`, {approver});
+  }
+
+  public reject(incidentId: string, actionId: string, reviewer: string): Promise<ScenarioRun> {
+    return this.post(`/internal/incidents/${encodeURIComponent(incidentId)}/actions/${encodeURIComponent(actionId)}/reject`, {reviewer});
   }
 }

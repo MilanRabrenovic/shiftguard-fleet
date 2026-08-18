@@ -130,11 +130,32 @@ terraform validate
 
 This is separate from the legacy Terraform and never references `shadow-moc-free`. `terraform plan` and `terraform apply` remain prohibited until the exact project is approved. Apply also requires `allow_apply=true`.
 
+## Hosted live deployment
+
+Current resources:
+
+```text
+Public app       https://shiftguard-api-gv4pc65ieq-ew.a.run.app
+Private tools    https://shiftguard-operations-gv4pc65ieq-ew.a.run.app
+Agent Runtime    projects/757998470324/locations/europe-west1/reasoningEngines/1012527063879385088
+Firestore        projects/shadow-moc-hackathon/databases/shiftguard
+Cloud Tasks      projects/shadow-moc-hackathon/locations/europe-west1/queues/shiftguard-simulation
+```
+
+Health verification:
+
+```bash
+curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/readyz
+curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/api/v1/public/status
+```
+
+The live app currently reports Gateway, Model Armor and Memory Bank as pending verification. Do not use the hosted hero run as submission proof until those labels change through real integration tests.
+
 ## Cloud stop point
 
 Do not run bootstrap, Terraform, deployment, Registry creation or other cloud mutation until the user supplies and approves the exact project ID.
 
-The approved Phase 0 probe project is `shadow-moc-hackathon`. Authentication, API activation and one minimal Agent Runtime deployment in `europe-west1` were approved and completed on 2026-08-18. That approval does **not** authorize ShiftGuard Terraform apply, Firestore/application infrastructure, Gateway, the full fleet deployment, or destructive cleanup.
+The approved project is `shadow-moc-hackathon`. Authentication, application Terraform, Firestore, Pub/Sub, Cloud Tasks, Cloud Run and the full ADK fleet deployment in `europe-west1` were completed on 2026-08-18. Creating an Agent-to-Anywhere Gateway requires a separate, risk-aware approval because it establishes persistent governed egress. Service Extensions is also currently rejected by Google as restricted for this project, so IAP/Model Armor authorization attachment cannot yet be claimed.
 
 Before deployment, freeze:
 
@@ -147,7 +168,7 @@ GATEWAY_LOCATION
 FIRESTORE_LOCATION
 ```
 
-The existing `npm run bootstrap:gcp` and `infra/terraform` source belong to the Shadow MOC baseline. Do not use them for ShiftGuard. ShiftGuard infrastructure lives under `infra/shiftguard/terraform` and remains validation-only until resource-creation approval.
+The existing `npm run bootstrap:gcp` and `infra/terraform` source belong to the Shadow MOC baseline. Do not use them for ShiftGuard. ShiftGuard infrastructure lives under `infra/shiftguard/terraform`, is applied in `shadow-moc-hackathon`, remains guarded by `allow_apply=true`, and never references the legacy `shadow-moc-free` Spanner instance.
 
 ## Phase 0 managed Agent Runtime probe
 

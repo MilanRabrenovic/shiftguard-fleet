@@ -1,0 +1,7 @@
+name: shiftguard-egress
+protocols:
+  - MCP
+googleManaged:
+  governedAccessPath: AGENT_TO_ANYWHERE
+registries:
+  - //agentregistry.googleapis.com/projects/shadow-moc-hackathon/locations/europe-west1

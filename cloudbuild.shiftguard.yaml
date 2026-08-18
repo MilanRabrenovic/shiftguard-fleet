@@ -1,0 +1,13 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "Dockerfile", "-t", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/shiftguard/api:${_TAG}", "."]
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "Dockerfile.operations", "-t", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/shiftguard/operations:${_TAG}", "."]
+images:
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/shiftguard/api:${_TAG}"
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/shiftguard/operations:${_TAG}"
+substitutions:
+  _REGION: europe-west1
+  _TAG: "20260818"
+options:
+  logging: CLOUD_LOGGING_ONLY

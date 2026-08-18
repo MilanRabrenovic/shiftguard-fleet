@@ -13,14 +13,13 @@ variable "api_image" {
 variable "operations_image" {
   type = string
 }
-variable "judge_access_code_secret_id" {
-  type = string
+variable "agent_runtime_principal" {
+  type        = string
+  description = "Full Agent Identity principal:// member for the deployed Reasoning Engine."
 }
-variable "session_secret_id" {
-  type = string
-}
-variable "agent_runtime_service_account" {
-  type = string
+variable "agent_runtime_resource" {
+  type        = string
+  description = "Full projects/.../locations/.../reasoningEngines/... resource name."
 }
 
 variable "allow_apply" {

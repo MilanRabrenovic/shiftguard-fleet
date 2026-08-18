@@ -1,7 +1,7 @@
 # ShiftGuard Fleet — Project State
 
 **Last updated:** 2026-08-18
-**Current phase:** Local P0 is verified. The approved Phase 0 managed Agent Runtime probe is live in `europe-west1`; full ShiftGuard cloud integration has not started.
+**Current phase:** Local P0 is verified and the live application stack is deployed. The remaining critical path is governed Agent Runtime tool egress, followed by hosted release-gate verification.
 
 ## What works
 
@@ -27,9 +27,13 @@
 - Read-only Agent Platform environment/region preflight.
 - Poisoned-maintenance Model Armor fixture.
 - UCI hydraulic test-rig calibration artifact derived from 30 isolated measured cycles, detector/simulator ratio mapping, chart reference bands and CC BY 4.0 attribution. Raw source data is not committed and intervention outcomes remain simulated.
-- Real Phase 0 Agent Runtime resource in `shadow-moc-hackathon` / `europe-west1`, deployed with Google ADK 2.7.1, Gemini 3.6 Flash through the global Vertex endpoint and `AGENT_IDENTITY`.
+- Real Agent Runtime resource in `shadow-moc-hackathon` / `europe-west1`, deployed with the official Vertex `AdkApp`, Google ADK 2.7.1, Gemini 3.6 Flash through the global Vertex endpoint and `AGENT_IDENTITY`.
 - Successful managed invocation returning `SHIFTGUARD_RUNTIME_OK`; Cloud Logging records the real `gemini-3.6-flash` request and HTTP 200 response.
 - Automatic real Agent Registry record whose Agent ID points to the same deployed Reasoning Engine. This is the one deployed probe/orchestrator record, not four fabricated specialist records.
+- Full four-role fleet source is deployed inside that one honest Runtime/Registry topology and direct managed invocation confirms specialist delegation.
+- Applied Firestore, Pub/Sub, Cloud Tasks, Artifact Registry, IAM and public/private Cloud Run infrastructure. The public app is `https://shiftguard-api-gv4pc65ieq-ew.a.run.app`.
+- Registered the exact private Operations URL as `ShiftGuard Governed Operations` in regional Agent Registry and granted the Runtime Agent Identity `roles/iap.egressor` only to that endpoint.
+- Deployed a verified-only Memory Bank sink. It refuses promotion without deterministic `RECOVERED` verification and advances to `RESOLVED` only after `GenerateMemories` is accepted.
 
 ## Verification record
 
@@ -66,29 +70,27 @@ Gemini invocation    SHIFTGUARD_RUNTIME_OK
 Cloud Logging        managed Runtime model request + HTTP 200 verified
 ```
 
-Enabled for the approved probe: Vertex AI, Agent Registry, Model Armor, Artifact Registry, Cloud Build, IAM Credentials, Cloud Resource Manager, Telemetry, Logging, Monitoring and Cloud Trace APIs. The staging bucket is `gs://shiftguard-agent-staging-757998470324`. The Runtime identity has only the additional observability writer roles required by Google's tracing setup. Firestore, Pub/Sub/Tasks application resources, Gateway and full ShiftGuard services remain unprovisioned.
+Enabled platform/application APIs include Vertex AI, Agent Registry, Model Armor, Artifact Registry, Cloud Build, IAM Credentials, Cloud Resource Manager, Telemetry, Logging, Monitoring, Cloud Trace, Firestore, Pub/Sub, Cloud Tasks and Cloud Run. The staging bucket is `gs://shiftguard-agent-staging-757998470324`. The isolated ShiftGuard Terraform is applied; it has no Spanner resources.
 
 ## Not complete or verified
 
-- The full four-agent ShiftGuard fleet has not been deployed; the live resource is intentionally a no-tools capability probe.
-- No Memory Bank write/retrieval.
-- Agent Identity is proven on the probe, but Agent Gateway enforcement is not configured.
+- No completed hosted Memory Bank write/retrieval yet; the deployed integration cannot be reached until the live workflow passes governed tool egress.
+- Agent Identity and endpoint-scoped IAP egress are configured, but Agent Gateway enforcement is not configured.
 - No real Model Armor poisoned-document test.
 - Managed Runtime logs are proven. Cloud Trace spans have not yet appeared through the Trace list API after first-time telemetry setup, so trace proof remains incomplete.
-- Firestore/Pub/Sub/Cloud Tasks and the Operations service are not integrated into a deployed live topology.
-- The ShiftGuard Terraform is validated but unplanned and unapplied. Agent Platform resources are intentionally absent until Phase 0 resolves their supported APIs and regions.
+- The live topology reaches Runtime and fails closed at Runtime → private Operations: direct Cloud Run IAM rejects the Runtime workload token with HTTP 401. No recorded fallback occurs.
+- Google rejected `serviceextensions.googleapis.com` as restricted/unavailable to this consumer. That currently blocks the documented IAP/Model Armor authorization-extension path. Agent Gateway creation was not performed.
 - Ten hosted hero runs and two hosted control variations have not run.
 
 Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The category remains provisional until every required managed capability is demonstrated.
 
 ## Next priority
 
-1. Recheck Cloud Trace after its first-project storage initialization; do not claim trace completion until a span is visible.
-2. Keep the honest Registry topology as one deployed fleet/orchestrator record with four internal ADK specialists unless the specialists later gain genuine independent endpoints.
-3. Obtain a separate explicit approval before provisioning Firestore/Pub/Sub/Cloud Tasks, applying ShiftGuard Terraform or deploying the full Operations service/fleet.
-4. Connect the private Operations tool gateway and durable state to the full Agent Runtime fleet.
-5. Prove Memory Bank, Gateway and the real Model Armor poisoned-document path.
-6. Run the hosted release gates before additional features.
+1. Obtain explicit risk-aware approval before creating the persistent Agent-to-Anywhere Gateway; do not weaken the private Cloud Run boundary.
+2. Resolve Google preview/allowlist access for Service Extensions, then attach IAP in dry-run and Model Armor through the documented managed path.
+3. Bind the existing Runtime to that Gateway, verify the registered private tool endpoint, and run the first complete hosted hero flow.
+4. Prove verified-only Memory Bank promotion, Model Armor poisoned-document blocking and a visible trace.
+5. Run ten hosted hero runs and two hosted control variations before UI feature work.
 
 ## Handoff log
 
@@ -103,3 +105,5 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The c
 - **2026-08-18 — Causal recovery engine:** Replaced the fixed two-action playback with cause-specific planning, independent causal simulator effects, variable verification windows, partial recovery, bounded escalation and real approval/rejection handling. Verified 71 tests, a production build and three Chrome journeys. The local pre-Google product is complete; no cloud mutation occurred.
 - **2026-08-18 — Google authentication preflight:** Installed gcloud 580.0.0, authenticated user and ADC as `developsolid@gmail.com`, selected the explicitly approved `shadow-moc-hackathon` project, verified active billing and Owner access, and reviewed current official Agent Platform location constraints. No API was enabled and no cloud resource was created.
 - **2026-08-18 — Phase 0 managed Runtime probe:** Enabled the approved platform/telemetry APIs, created a regional staging bucket and deployed one no-tools Google ADK probe to Agent Runtime in `europe-west1` with a dedicated Agent Identity. A live Gemini 3.6 Flash invocation returned `SHIFTGUARD_RUNTIME_OK`; managed logs and the automatically generated Agent Registry record were verified. Cloud Trace storage has not returned a span yet and remains an explicit open check. No Firestore, Gateway, application Terraform or legacy Spanner mutation occurred.
+- **2026-08-18 — Live application and full fleet:** Applied the isolated ShiftGuard Terraform in `shadow-moc-hackathon`, creating Firestore, Pub/Sub, Cloud Tasks, Artifact Registry, IAM and public/private Cloud Run services without touching legacy Spanner. Deployed the four-role ADK fleet to the existing Runtime and verified managed delegation. Hosted execution reaches Runtime but fails closed when direct Cloud Run IAM rejects the Runtime tool token.
+- **2026-08-18 — Governed endpoint and Memory Bank boundary:** Registered the exact private Operations URL in regional Agent Registry and granted its endpoint-scoped IAP egress role to the Runtime identity. Updated Runtime to the official Vertex `AdkApp` and deployed a verified-only Memory Bank sink. Google rejected Service Extensions as restricted for the project, and Agent-to-Anywhere Gateway creation was left unperformed pending separate risk-aware approval. Verified 71 tests, typecheck, Cloud Build revision `20260818d`, healthy Cloud Run endpoints and a Terraform apply with 0 additions and 0 destroys.

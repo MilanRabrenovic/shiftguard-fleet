@@ -1,0 +1,11 @@
+.git
+.terraform
+node_modules
+tmp
+test-results
+playwright-report
+evals
+infra
+docs
+*.tfplan
+*.log

@@ -2,6 +2,28 @@ locals {
   name = "shiftguard"
 }
 
+data "google_project" "current" {}
+
+resource "google_project_service" "required" {
+  for_each = toset([
+    "run.googleapis.com",
+    "cloudtasks.googleapis.com",
+    "firestore.googleapis.com",
+    "pubsub.googleapis.com",
+    "artifactregistry.googleapis.com",
+  ])
+  project            = var.project_id
+  service            = each.value
+  disable_on_destroy = false
+}
+
+resource "google_artifact_registry_repository" "containers" {
+  location      = var.region
+  repository_id = local.name
+  format        = "DOCKER"
+  depends_on    = [google_project_service.required]
+}
+
 resource "google_firestore_database" "operations" {
   project         = var.project_id
   name            = "shiftguard"
@@ -9,6 +31,7 @@ resource "google_firestore_database" "operations" {
   type            = "FIRESTORE_NATIVE"
   deletion_policy = "ABANDON"
   lifecycle { prevent_destroy = true }
+  depends_on = [google_project_service.required]
 }
 
 resource "google_pubsub_topic" "telemetry" {
@@ -37,6 +60,7 @@ resource "google_cloud_tasks_queue" "simulation" {
     max_doublings = 3
     min_backoff   = "1s"
   }
+  depends_on = [google_project_service.required]
 }
 
 resource "google_service_account" "api" {
@@ -69,22 +93,24 @@ resource "google_cloud_run_v2_service" "api" {
         value = var.project_id
       }
       env {
-        name = "SHIFTGUARD_JUDGE_ACCESS_CODE"
-        value_source {
-          secret_key_ref {
-            secret  = var.judge_access_code_secret_id
-            version = "latest"
-          }
-        }
+        name  = "SHIFTGUARD_FIRESTORE_DATABASE"
+        value = google_firestore_database.operations.name
       }
       env {
-        name = "SHIFTGUARD_SESSION_SECRET"
-        value_source {
-          secret_key_ref {
-            secret  = var.session_secret_id
-            version = "latest"
-          }
-        }
+        name  = "SHIFTGUARD_OPERATIONS_URL"
+        value = google_cloud_run_v2_service.operations.uri
+      }
+      env {
+        name  = "SHIFTGUARD_SIMULATION_QUEUE"
+        value = google_cloud_tasks_queue.simulation.id
+      }
+      env {
+        name  = "SHIFTGUARD_TASKS_SERVICE_ACCOUNT"
+        value = google_service_account.tasks.email
+      }
+      env {
+        name  = "SHIFTGUARD_AGENT_RUNTIME_RESOURCE"
+        value = var.agent_runtime_resource
       }
       startup_probe {
         http_get {
@@ -107,6 +133,18 @@ resource "google_cloud_run_v2_service" "operations" {
         name  = "GOOGLE_CLOUD_PROJECT"
         value = var.project_id
       }
+      env {
+        name  = "SHIFTGUARD_FIRESTORE_DATABASE"
+        value = google_firestore_database.operations.name
+      }
+      env {
+        name  = "SHIFTGUARD_AGENT_PLATFORM_REGION"
+        value = var.region
+      }
+      env {
+        name  = "SHIFTGUARD_AGENT_RUNTIME_RESOURCE"
+        value = var.agent_runtime_resource
+      }
       startup_probe {
         http_get {
           path = "/readyz"
@@ -127,7 +165,17 @@ resource "google_cloud_run_v2_service_iam_member" "agent_operations" {
   name     = google_cloud_run_v2_service.operations.name
   location = var.region
   role     = "roles/run.invoker"
-  member   = "serviceAccount:${var.agent_runtime_service_account}"
+  member   = var.agent_runtime_principal
+}
+
+# Agent Identity is the audited application principal. The managed Runtime
+# service agent is also permitted to present the Google-signed Cloud Run ID
+# token on its behalf; application role scopes still constrain every tool.
+resource "google_cloud_run_v2_service_iam_member" "runtime_service_agent_operations" {
+  name     = google_cloud_run_v2_service.operations.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-aiplatform.iam.gserviceaccount.com"
 }
 
 resource "google_cloud_run_v2_service_iam_member" "tasks_operations" {
@@ -158,6 +206,44 @@ resource "google_project_iam_member" "operations_tasks" {
   member  = "serviceAccount:${google_service_account.operations.email}"
 }
 
+resource "google_project_iam_member" "api_tasks" {
+  project = var.project_id
+  role    = "roles/cloudtasks.enqueuer"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_service_account_iam_member" "api_uses_tasks_identity" {
+  service_account_id = google_service_account.tasks.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_service_account_iam_member" "tasks_service_agent_tokens" {
+  service_account_id = google_service_account.tasks.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-cloudtasks.iam.gserviceaccount.com"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "api_operations" {
+  name     = google_cloud_run_v2_service.operations.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.api.email}"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "operations_self" {
+  name     = google_cloud_run_v2_service.operations.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.operations.email}"
+}
+
+resource "google_project_iam_member" "operations_agent_runtime" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${google_service_account.operations.email}"
+}
+
 output "public_url" {
   value = google_cloud_run_v2_service.api.uri
 }
@@ -166,4 +252,7 @@ output "operations_url" {
 }
 output "simulation_queue" {
   value = google_cloud_tasks_queue.simulation.id
+}
+output "artifact_repository" {
+  value = google_artifact_registry_repository.containers.name
 }

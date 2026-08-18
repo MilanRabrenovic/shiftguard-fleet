@@ -13,6 +13,7 @@
     "@google-cloud/tasks": "^6.3.0",
     "@google/adk": "^1.6.0",
     "@shadow-moc/contracts": "*",
-    "@shadow-moc/domain": "*"
+    "@shadow-moc/domain": "*",
+    "google-auth-library": "^10.9.1"
   }
 }

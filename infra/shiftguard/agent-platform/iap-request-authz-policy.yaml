@@ -1,0 +1,10 @@
+name: shiftguard-iap-policy
+target:
+  resources:
+    - projects/shadow-moc-hackathon/locations/europe-west1/agentGateways/shiftguard-egress
+policyProfile: REQUEST_AUTHZ
+action: CUSTOM
+customProvider:
+  authzExtension:
+    resources:
+      - projects/shadow-moc-hackathon/locations/europe-west1/authzExtensions/shiftguard-iap-authz

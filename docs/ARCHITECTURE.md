@@ -51,7 +51,7 @@ An authorized action appends a variable-length settling window produced by the d
 
 High-risk options are persisted as `PROPOSED` and place the run in `AWAITING_APPROVAL`. No simulator mutation occurs while pending. Approval changes the state, reruns deterministic policy with the current version and identity, then executes and verifies; rejection records the decision and escalates. A verified safe shutdown is shown as a stopped line, not as normal production recovery.
 
-The application source is intentionally not wired to a guessed Agent Runtime endpoint. Phase 0 has now proven a real Google ADK deployment/invocation contract in `europe-west1`, with Gemini on the global endpoint and a dedicated Agent Identity. The deployed resource is a no-tools probe; the private Operations boundary still requires a separately approved Gateway/full-fleet integration.
+The live Operations service invokes the real Agent Runtime resource and never falls back to recorded output. Runtime is deployed with the official Vertex `AdkApp` wrapper so managed sessions, Memory Bank and tracing use the supported runtime contract. Its specialists call only the registered private Operations URL. Cloud Run IAM still rejects the Runtime workload token directly; the intended transport is an Agent-to-Anywhere Gateway with IAP egress scoped to that exact Agent Registry endpoint. Until Gateway is available, live runs fail closed at the first specialist tool call.
 
 ## Agent topology
 
@@ -76,12 +76,12 @@ Measured condition-to-healthy ratios calibrate the synthetic healthy/reduced/sev
 
 ## Persistent memory
 
-Recorded mode stores a clearly labelled local verified-memory record. Live mode will promote only resolved, independently verified incidents to Memory Bank. Raw sensor streams, partial improvements, escalations and unverified hypotheses are excluded to reduce memory poisoning risk.
+Recorded mode stores a clearly labelled local verified-memory record. Live mode has a separate `AgentPlatformMemoryBank` sink. It checks that the incident is in `RECOVERED` and contains a deterministic `RECOVERED` verification before issuing `GenerateMemories`; only after Google accepts that operation does the state machine advance to `RESOLVED` and expose the local verified-memory projection. Raw sensor streams, partial improvements, escalations and unverified hypotheses are excluded to reduce memory poisoning risk.
 
 ## Fleet compliance
 
 Cloud Run/IAM/Firestore fallbacks may preserve functionality but do not satisfy the named managed-service requirements. Submission claims are gated on real Runtime, Registry, Memory Bank, Identity, Gateway, Model Armor and Observability proof.
 
-Phase 0 currently proves real Runtime, Gemini execution, Agent Identity, automatic Registry discovery and managed Runtime logs. It does not yet prove the full fleet, Memory Bank, Gateway, Model Armor enforcement or a visible Cloud Trace span. Those remain release gates rather than inferred capabilities.
+Current cloud proof includes the full four-role ADK fleet, Gemini execution, Agent Identity, honest Registry discovery, the separately registered governed Operations endpoint, Firestore, Cloud Tasks, public/private Cloud Run services and managed Runtime logs. Memory Bank code is deployed but has not completed a hosted promotion. Agent Gateway, Model Armor enforcement and a visible Cloud Trace span remain release gates rather than inferred capabilities.
 
 The ShiftGuard Terraform directory provisions only known application infrastructure and deliberately excludes the managed Agent Platform resources until Phase 0 feasibility is proven. It has no dependency on the legacy Spanner instance.

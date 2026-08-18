@@ -9,6 +9,8 @@ import os
 import urllib.request
 from typing import Any
 
+from google.auth.transport.requests import Request as GoogleAuthRequest
+from google.oauth2 import id_token
 from google.adk.agents import Agent
 from google.adk.apps import App
 from google.adk.models import Gemini
@@ -22,10 +24,11 @@ def _gateway(path: str, payload: dict[str, Any], agent: str) -> dict[str, Any]:
     """Call the governed private tool gateway; fail closed when unconfigured."""
     if not TOOL_GATEWAY:
         raise RuntimeError("SHIFTGUARD_TOOL_GATEWAY_URL is required; no recorded fallback is allowed.")
+    token = id_token.fetch_id_token(GoogleAuthRequest(), TOOL_GATEWAY)
     request = urllib.request.Request(
         f"{TOOL_GATEWAY}{path}",
         data=json.dumps(payload).encode("utf-8"),
-        headers={"content-type": "application/json", "x-shiftguard-agent": agent},
+        headers={"authorization": f"Bearer {token}", "content-type": "application/json", "x-shiftguard-agent": agent},
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=15) as response:
@@ -40,11 +43,6 @@ def get_incident_evidence(run_id: str, incident_id: str) -> dict[str, Any]:
 def simulate_intervention(run_id: str, incident_id: str, action: str, amount: float | None = None) -> dict[str, Any]:
     """Simulate a recovery option without mutating the digital twin."""
     return _gateway("/internal/tools/simulate-intervention", {"runId": run_id, "incidentId": incident_id, "action": action, "amount": amount}, "recovery_planner")
-
-
-def request_policy_action(run_id: str, incident_id: str, action: str, amount: float | None, idempotency_key: str, expected_version: int) -> dict[str, Any]:
-    """Request a mutation through deterministic identity, state, envelope and policy checks."""
-    return _gateway("/internal/tools/request-action", {"runId": run_id, "incidentId": incident_id, "action": action, "amount": amount, "idempotencyKey": idempotency_key, "expectedVersion": expected_version}, "recovery_planner")
 
 
 def get_verification_window(run_id: str, incident_id: str, attempt: int) -> dict[str, Any]:
@@ -69,16 +67,16 @@ process_investigator = Agent(
 recovery_planner = Agent(
     name="recovery_planner",
     model=model,
-    description="Compares recovery strategies and requests bounded actions through policy.",
+    description="Compares bounded recovery strategies without authorizing or executing them.",
     instruction=(
         "Compare at least two cause-compatible recovery options using simulate_intervention. Available "
         "bounded actions include REDUCE_THROUGHPUT, SHIFT_LOAD, OPEN_COOLANT_BYPASS, "
-        "SWITCH_BACKUP_PUMP, RESET_VALVE_CONTROLLER, and CONTROLLED_SHUTDOWN. You may request "
-        "an action only through request_policy_action. The deterministic gateway is authoritative. "
-        "Never describe a rejected or approval-pending action as executed. A partial response is evidence "
+        "SWITCH_BACKUP_PUMP, RESET_VALVE_CONTROLLER, and CONTROLLED_SHUTDOWN. Deterministic application "
+        "code—not this agent—selects, authorizes and executes actions. Never describe a simulated option "
+        "as authorized or executed. A partial response is evidence "
         "for replanning, not proof of recovery."
     ),
-    tools=[simulate_intervention, request_policy_action],
+    tools=[simulate_intervention],
 )
 
 verification_agent = Agent(

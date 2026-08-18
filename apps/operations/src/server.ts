@@ -1,8 +1,8 @@
 import Fastify from "fastify";
 import {z} from "zod";
 import type {RecoveryOption, ScenarioRun, TelemetrySample} from "@shadow-moc/contracts";
-import {applyDigitalTwinAction, evaluateActionPolicy, verifyRecoveryWindow} from "@shadow-moc/domain";
-import {FirestoreScenarioRepository} from "@shadow-moc/google";
+import {applyDigitalTwinAction, evaluateActionPolicy, ShiftGuardOrchestrator, verifyRecoveryWindow} from "@shadow-moc/domain";
+import {AgentPlatformMemoryBank, AgentRuntimeSpecialistExecutor, FirestoreScenarioRepository} from "@shadow-moc/google";
 
 const required = (name: string): string => {
   const value = process.env[name]?.trim();
@@ -10,7 +10,15 @@ const required = (name: string): string => {
   return value;
 };
 const projectId = required("GOOGLE_CLOUD_PROJECT");
-const repository = new FirestoreScenarioRepository(projectId);
+const databaseId = process.env.SHIFTGUARD_FIRESTORE_DATABASE?.trim() || "shiftguard";
+const runtimeLocation = required("SHIFTGUARD_AGENT_PLATFORM_REGION");
+const runtimeResource = required("SHIFTGUARD_AGENT_RUNTIME_RESOURCE");
+const runtimeId = runtimeResource.split("/").at(-1);
+if (!runtimeId) throw new Error("SHIFTGUARD_AGENT_RUNTIME_RESOURCE must end with a Reasoning Engine ID.");
+const repository = new FirestoreScenarioRepository(projectId, "shiftguardScenarioRuns", databaseId);
+const managedAgents = new AgentRuntimeSpecialistExecutor(projectId, runtimeLocation, runtimeId);
+const memoryBank = new AgentPlatformMemoryBank(projectId, runtimeLocation, runtimeId);
+const orchestrator = new ShiftGuardOrchestrator(repository, Number.parseInt(process.env.SHIFTGUARD_LIVE_TICK_MS ?? "120", 10), managedAgents, memoryBank);
 const app = Fastify({logger: true, bodyLimit: 128 * 1024});
 
 const incidentRequestSchema = z.object({runId: z.string().min(1), incidentId: z.string().min(1)}).strict();
@@ -43,6 +51,34 @@ const latest = (run: ScenarioRun): TelemetrySample => {
 
 app.get("/healthz", async () => ({status: "ok"}));
 app.get("/readyz", async () => ({status: "ready", mode: "live", state: "firestore", boundary: "private-governed-tools"}));
+
+app.post("/internal/scenario-runs/:id/start", async (request, reply) => {
+  try {
+    const {id} = request.params as {id: string};
+    await orchestrator.startAndWait(id);
+    const run = await repository.get(id);
+    return run ?? reply.code(404).send({error: "Scenario run not found."});
+  } catch (error) {
+    request.log.error(error);
+    return reply.code(409).send({error: error instanceof Error ? error.message : "Scenario run failed."});
+  }
+});
+
+app.post("/internal/incidents/:id/actions/:actionId/approve", async (request, reply) => {
+  try {
+    const {id, actionId} = request.params as {id: string; actionId: string};
+    const approver = z.object({approver: z.string().min(1).max(120)}).parse(request.body).approver;
+    return await orchestrator.approveAction(id, actionId, approver);
+  } catch (error) {return reply.code(409).send({error: error instanceof Error ? error.message : "Action could not be approved."});}
+});
+
+app.post("/internal/incidents/:id/actions/:actionId/reject", async (request, reply) => {
+  try {
+    const {id, actionId} = request.params as {id: string; actionId: string};
+    const reviewer = z.object({reviewer: z.string().min(1).max(120)}).parse(request.body).reviewer;
+    return await orchestrator.rejectAction(id, actionId, reviewer);
+  } catch (error) {return reply.code(409).send({error: error instanceof Error ? error.message : "Action could not be rejected."});}
+});
 
 app.post("/internal/tools/get-incident-evidence", async (request, reply) => {
   try {

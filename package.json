@@ -34,7 +34,6 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",
-    "@rollup/rollup-darwin-arm64": "^4.62.4",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",

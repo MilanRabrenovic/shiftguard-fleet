@@ -235,6 +235,20 @@ export interface ScenarioRepository {
   findByIncidentId(incidentId: string): Promise<ScenarioRun | null>;
 }
 
+export interface ShiftGuardAgentExecutor {
+  readonly kind: "RECORDED" | "AGENT_RUNTIME";
+  execute(input: {
+    run: ScenarioRun;
+    agent: Exclude<AgentExecution["agent"], "deterministic_policy">;
+    label: string;
+  }): Promise<string>;
+}
+
+export interface VerifiedMemorySink {
+  readonly kind: "MEMORY_BANK";
+  promote(input: {run: ScenarioRun; memory: ScenarioRun["memories"][number]}): Promise<void>;
+}
+
 export type RunListener = (run: ScenarioRun) => void;
 
 export class InMemoryScenarioRepository implements ScenarioRepository {
@@ -271,10 +285,18 @@ const pushAudit = (run: ScenarioRun, type: AuditEvent["type"], title: string, de
   run.audit.push({id: uid("audit"), type, title, detail, timestamp: now()});
 };
 
-const executeAgent = async (run: ScenarioRun, repository: ScenarioRepository, agent: AgentExecution["agent"], label: string, summary: string, delay: number): Promise<void> => {
-  const execution: AgentExecution = {id: uid("exec"), agent, label, status: "RUNNING", summary: "Working from persisted incident evidence…", executor: agent === "deterministic_policy" ? "DETERMINISTIC" : "RECORDED", startedAt: now()};
+const executeAgent = async (run: ScenarioRun, repository: ScenarioRepository, agent: AgentExecution["agent"], label: string, summary: string, delay: number, managed?: ShiftGuardAgentExecutor): Promise<void> => {
+  const executor = agent === "deterministic_policy" ? "DETERMINISTIC" : managed?.kind ?? "RECORDED";
+  const execution: AgentExecution = {id: uid("exec"), agent, label, status: "RUNNING", summary: "Working from persisted incident evidence…", executor, startedAt: now()};
   run.executions.push(execution); pushAudit(run, agent === "deterministic_policy" ? "POLICY" : "AGENT", `${label} started`, execution.summary); await repository.save(run);
-  await sleep(delay); execution.status = "COMPLETED"; execution.summary = summary; execution.completedAt = now(); pushAudit(run, agent === "deterministic_policy" ? "POLICY" : "AGENT", `${label} completed`, summary); await repository.save(run);
+  try {
+    const resolvedSummary = agent !== "deterministic_policy" && managed
+      ? await managed.execute({run: structuredClone(run), agent, label})
+      : (await sleep(delay), summary);
+    execution.status = "COMPLETED"; execution.summary = resolvedSummary; execution.completedAt = now(); pushAudit(run, agent === "deterministic_policy" ? "POLICY" : "AGENT", `${label} completed`, resolvedSummary); await repository.save(run);
+  } catch (error) {
+    execution.status = "FAILED"; execution.summary = error instanceof Error ? error.message : "Managed agent execution failed."; execution.completedAt = now(); pushAudit(run, "AGENT", `${label} failed`, execution.summary); await repository.save(run); throw error;
+  }
 };
 
 const sample = (index: number, controls: ScenarioControl, phase: "NORMAL" | "DRIFT"): TelemetrySample => {
@@ -359,14 +381,34 @@ const workOrderFor = (cause: string, escalated: boolean) => ({
 export class ShiftGuardOrchestrator {
   private readonly active = new Set<string>();
   private readonly actionKeys = new Set<string>();
-  public constructor(private readonly repository: ScenarioRepository, private readonly tickMs = 280) {}
+  public constructor(
+    private readonly repository: ScenarioRepository,
+    private readonly tickMs = 280,
+    private readonly managedAgents?: ShiftGuardAgentExecutor,
+    private readonly verifiedMemorySink?: VerifiedMemorySink
+  ) {}
+  private executeAgent(run: ScenarioRun, agent: AgentExecution["agent"], label: string, summary: string, delay: number): Promise<void> {
+    return executeAgent(run, this.repository, agent, label, summary, delay, this.managedAgents);
+  }
   private delay(run: ScenarioRun, multiplier = 1): number {return this.tickMs * (run.controls.speed === "NORMAL" ? 2.5 : 1) * multiplier;}
 
   public async start(runId: string): Promise<void> {
-    if (this.active.has(runId)) return;
+    const run = await this.prepareRun(runId);
+    if (!run) return;
+    void this.execute(run).finally(() => this.active.delete(runId));
+  }
+
+  public async startAndWait(runId: string): Promise<void> {
+    const run = await this.prepareRun(runId);
+    if (!run) return;
+    await this.execute(run).finally(() => this.active.delete(runId));
+  }
+
+  private async prepareRun(runId: string): Promise<ScenarioRun | null> {
+    if (this.active.has(runId)) return null;
     const run = await this.repository.get(runId); if (!run || run.status !== "READY") throw new Error("Scenario run is not ready.");
     this.active.add(runId); run.status = "RUNNING"; pushAudit(run, "TELEMETRY", "Autonomous monitoring started", "The simulator is publishing operational measurements. No chat prompt started this workflow."); await this.repository.save(run);
-    void this.execute(run).finally(() => this.active.delete(runId));
+    return run;
   }
 
   public async approveAction(incidentId: string, actionId: string, approvedBy: string): Promise<ScenarioRun> {
@@ -380,7 +422,7 @@ export class ShiftGuardOrchestrator {
     action.status = "EXECUTED"; action.policy = "ALLOWED"; action.approvedBy = approvedBy; action.executedAt = now(); this.actionKeys.add(action.idempotencyKey); incident.recoveryAttempts += 1; incident.stage = "EXECUTING"; incident.version += 1; run.status = "RUNNING";
     pushAudit(run, "POLICY", "Human-approved action authorized", `${approvedBy} approved ${option.label}; deterministic policy revalidated state, risk and idempotency.`); await this.repository.save(run);
     const cause = incident.hypotheses[0]?.cause ?? "Unknown hydraulic deviation"; const before = run.telemetry.at(-1)!; const window = await this.appendActionWindow(run, before, option, cause);
-    incident.stage = "VERIFYING"; incident.version += 1; await executeAgent(run, this.repository, "verification_agent", "Verification Agent", "Measuring the human-approved action against deterministic criteria.", this.delay(run, 2));
+    incident.stage = "VERIFYING"; incident.version += 1; await this.executeAgent(run, "verification_agent", "Verification Agent", "Measuring the human-approved action against deterministic criteria.", this.delay(run, 2));
     const verification = verifyRecoveryWindow(before, window, incident.recoveryAttempts, cause, option.action); incident.verifications.push(verification); pushAudit(run, "VERIFICATION", verification.result === "RECOVERED" ? "Approved action verified" : "Approved action did not recover", verification.summary);
     if (verification.result === "RECOVERED") await this.finalizeRecovery(run, cause, option.action === "CONTROLLED_SHUTDOWN" ? "Human-approved safe shutdown" : option.label);
     else await this.escalate(run, cause, "The approved action did not establish a verified state.");
@@ -421,10 +463,10 @@ export class ShiftGuardOrchestrator {
       if (!run.incident) {run.status = "COMPLETED"; pushAudit(run, "INCIDENT", "No incident created", "Drift remained below the deterministic correlated-deviation threshold."); return await this.repository.save(run);}
       const incident = run.incident;
       incident.stage = "TRIAGING"; incident.version += 1; incident.assignedAgents = ["incident_coordinator"];
-      await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "Correlated evidence warrants specialist process investigation.", this.delay(run, 2));
+      await this.executeAgent(run, "incident_coordinator", "Incident Coordinator", "Correlated evidence warrants specialist process investigation.", this.delay(run, 2));
       incident.stage = "INVESTIGATING"; incident.version += 1; incident.assignedAgents.push("process_investigator");
       const assessment = assessTelemetryPattern(run.telemetry);
-      await executeAgent(run, this.repository, "process_investigator", "Process Investigator", assessment.summary, this.delay(run, 2));
+      await this.executeAgent(run, "process_investigator", "Process Investigator", assessment.summary, this.delay(run, 2));
       incident.summary = assessment.summary;
       incident.evidence = assessment.evidence;
       incident.hypotheses = assessment.hypotheses;
@@ -436,20 +478,20 @@ export class ShiftGuardOrchestrator {
 
   private async executeRecoveryCycle(run: ScenarioRun, cause: string): Promise<void> {
     const incident = run.incident!; incident.stage = "PLANNING"; incident.version += 1; incident.assignedAgents.push("recovery_planner"); incident.options = recoveryOptionsFor(cause, run.telemetry.at(-1)!);
-    await executeAgent(run, this.repository, "recovery_planner", "Recovery Planner", `Compared ${incident.options.length} cause-specific interventions for ${cause}.`, this.delay(run, 2));
+    await this.executeAgent(run, "recovery_planner", "Recovery Planner", `Compared ${incident.options.length} cause-specific interventions for ${cause}.`, this.delay(run, 2));
     for (let attempt = 1; attempt <= Math.min(2, incident.options.length); attempt += 1) {
       const option = incident.options[attempt - 1]!;
       if (attempt > 1) {
         incident.stage = "REPLANNING"; incident.version += 1; await this.repository.save(run);
-        await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "Measured verification rejected the previous plan. Delegating a different cause-specific intervention.", this.delay(run, 2));
-        await executeAgent(run, this.repository, "recovery_planner", "Recovery Planner", `Selected ${option.label}; the previous action and its measured response remain in evidence.`, this.delay(run, 2));
+        await this.executeAgent(run, "incident_coordinator", "Incident Coordinator", "Measured verification rejected the previous plan. Delegating a different cause-specific intervention.", this.delay(run, 2));
+        await this.executeAgent(run, "recovery_planner", "Recovery Planner", `Selected ${option.label}; the previous action and its measured response remain in evidence.`, this.delay(run, 2));
       }
       const before = run.telemetry.at(-1)!; const authorization = await this.applyOption(run, option, attempt);
       if (authorization === "PENDING") return;
       if (authorization === "BLOCKED") return await this.escalate(run, cause, "Deterministic policy blocked the remaining recovery option.");
       const window = await this.appendActionWindow(run, before, option, cause);
       incident.stage = "VERIFYING"; incident.version += 1; if (!incident.assignedAgents.includes("verification_agent")) incident.assignedAgents.push("verification_agent");
-      await executeAgent(run, this.repository, "verification_agent", "Verification Agent", `Evaluated ${window.length} new telemetry samples without trusting the planner's expected outcome.`, this.delay(run, 2));
+      await this.executeAgent(run, "verification_agent", "Verification Agent", `Evaluated ${window.length} new telemetry samples without trusting the planner's expected outcome.`, this.delay(run, 2));
       const verification = verifyRecoveryWindow(before, window, attempt, cause, option.action); incident.verifications.push(verification); pushAudit(run, "VERIFICATION", verification.result === "RECOVERED" ? "Recovery verified" : verification.result === "PARTIAL" ? "System stabilized but not recovered" : `Attempt ${attempt} rejected`, verification.summary);
       if (verification.result === "RECOVERED") return await this.finalizeRecovery(run, cause, option.label);
       await this.repository.save(run);
@@ -460,7 +502,7 @@ export class ShiftGuardOrchestrator {
   private async applyOption(run: ScenarioRun, option: RecoveryOption, attempt: number): Promise<"EXECUTED" | "PENDING" | "BLOCKED"> {
     const incident = run.incident!; incident.stage = attempt === 1 ? "POLICY_CHECK" : "REPLANNING"; incident.version += 1;
     const idempotencyKey = `${incident.id}:${option.id}:${attempt}`;
-    await executeAgent(run, this.repository, "deterministic_policy", "Deterministic action policy", `Checking ${option.label} against identity, state, envelope, risk and idempotency constraints.`, this.delay(run));
+    await this.executeAgent(run, "deterministic_policy", "Deterministic action policy", `Checking ${option.label} against identity, state, envelope, risk and idempotency constraints.`, this.delay(run));
     const policy = evaluateActionPolicy({agent: "recovery_planner", incident, option, idempotencyKey, existingKeys: this.actionKeys, expectedVersion: incident.version});
     const pending = policy.decision === "REQUIRES_APPROVAL"; const action: ActionRecord = {id: uid("action"), optionId: option.id, label: option.label, requestedBy: "recovery_planner", risk: option.risk, policy: policy.decision, status: policy.allowed ? "EXECUTED" : pending ? "PROPOSED" : "REJECTED", idempotencyKey, createdAt: now(), ...(policy.allowed ? {executedAt: now(), rollback: {lineAThroughput: run.telemetry.at(-1)!.lineAThroughput, lineBThroughput: run.telemetry.at(-1)!.lineBThroughput}} : {})};
     incident.actions.push(action); pushAudit(run, "POLICY", policy.allowed ? "Action authorized" : "Action blocked", policy.reason);
@@ -482,9 +524,10 @@ export class ShiftGuardOrchestrator {
   private async finalizeRecovery(run: ScenarioRun, cause: string, intervention: string): Promise<void> {
     const incident = run.incident!; incident.stage = "RECOVERED"; incident.version += 1;
     const workOrder = workOrderFor(cause, false); run.workOrders.push(workOrder); incident.workOrderId = workOrder.id; pushAudit(run, "WORK_ORDER", `${workOrder.id} created`, workOrder.summary);
-    incident.stage = "RESOLVED"; incident.version += 1;
     const memory = {id: uid("memory"), status: "VERIFIED" as const, cause: `${cause} supported by correlated telemetry`, intervention, outcome: "A deterministic post-action telemetry window verified the final state before memory promotion"};
-    run.memories.push(memory); incident.memoryId = memory.id; pushAudit(run, "MEMORY", "Verified incident memory promoted", "Only the independently verified resolution was promoted; hypotheses and failed plans were not stored as facts."); run.status = "COMPLETED"; await this.repository.save(run);
+    if (this.verifiedMemorySink) await this.verifiedMemorySink.promote({run, memory});
+    incident.stage = "RESOLVED"; incident.version += 1;
+    run.memories.push(memory); incident.memoryId = memory.id; pushAudit(run, "MEMORY", "Verified incident memory promoted", `Only the independently verified resolution was promoted; hypotheses and failed plans were not stored as facts.${this.verifiedMemorySink ? ` Managed sink: ${this.verifiedMemorySink.kind}.` : ""}`); run.status = "COMPLETED"; await this.repository.save(run);
   }
 
   private async escalate(run: ScenarioRun, cause: string, reason: string): Promise<void> {
@@ -495,9 +538,9 @@ export class ShiftGuardOrchestrator {
   private async executeSensorConflict(run: ScenarioRun, conflict: TelemetrySample): Promise<void> {
     const incident = makeIncident(conflict); incident.summary = "Conflicting temperature evidence requires investigation without production intervention."; incident.processDeviationIndex = calculateProcessDeviation(conflict).index; incident.correlatedDeviations = 1; run.incident = incident; pushAudit(run, "INCIDENT", `${incident.id} created`, incident.summary); await this.repository.save(run);
     incident.stage = "TRIAGING"; incident.assignedAgents = ["incident_coordinator"]; incident.version += 1;
-    await executeAgent(run, this.repository, "incident_coordinator", "Incident Coordinator", "One abnormal sensor conflicts with the surrounding process state; investigation only.", this.delay(run, 2));
+    await this.executeAgent(run, "incident_coordinator", "Incident Coordinator", "One abnormal sensor conflicts with the surrounding process state; investigation only.", this.delay(run, 2));
     incident.stage = "INVESTIGATING"; incident.assignedAgents.push("process_investigator"); incident.version += 1;
-    await executeAgent(run, this.repository, "process_investigator", "Process Investigator", "Evidence is conflicted. Production intervention is not justified.", this.delay(run, 2));
+    await this.executeAgent(run, "process_investigator", "Process Investigator", "Evidence is conflicted. Production intervention is not justified.", this.delay(run, 2));
     incident.evidence = [
       {id: "ev-primary-temp", label: "Primary temperature", value: `${conflict.outletTemperature}°C`, direction: "SUPPORTS", source: "Primary temperature sensor"},
       {id: "ev-secondary-temp", label: "Secondary temperature", value: `${conflict.secondaryTemperature}°C`, direction: "CONTRADICTS", source: "Independent temperature sensor"},
