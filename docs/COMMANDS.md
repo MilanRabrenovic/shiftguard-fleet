@@ -296,3 +296,13 @@ Verify the real Registry entry and managed logs:
 ```
 
 `scripts/deploy-agent-runtime-probe.py` creates a new resource only when `SHIFTGUARD_AGENT_RUNTIME_RESOURCE` is absent. Supplying that variable updates the named probe in place. Do not run create/update without explicit cloud-mutation approval.
+
+## Submission architecture diagram
+
+Render the deterministic HTML source into the upload-ready 1800×1125 PNG:
+
+```bash
+node scripts/render-submission-architecture.mjs
+```
+
+The output is `docs/submission/shiftguard-architecture.png`. The command uses the locally installed Google Chrome through Playwright and does not contact or mutate Google Cloud.

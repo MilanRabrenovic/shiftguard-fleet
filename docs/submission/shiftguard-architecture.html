@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ShiftGuard Fleet architecture</title>
+  <style>
+    :root {
+      --bg: #061419;
+      --panel: #0a2026;
+      --panel-2: #0d2930;
+      --line: #22505a;
+      --text: #f2f8f7;
+      --muted: #9bb0b3;
+      --cyan: #59ddd1;
+      --blue: #6fc2ff;
+      --green: #66dda9;
+      --amber: #ffc25b;
+      --red: #ff6b72;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 1800px;
+      height: 1125px;
+      overflow: hidden;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 84% 8%, rgba(40, 138, 145, .18), transparent 31%),
+        linear-gradient(135deg, #061419 0%, #07191e 55%, #061216 100%);
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    main { width: 100%; height: 100%; padding: 48px 54px 42px; }
+    header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 29px; }
+    .eyebrow { color: var(--cyan); font-size: 17px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    h1 { font-size: 42px; line-height: 1.04; margin: 8px 0 7px; letter-spacing: -.035em; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 19px; }
+    .principle {
+      max-width: 565px; padding: 17px 22px; border: 1px solid #31717a; border-radius: 14px;
+      background: rgba(10, 32, 38, .88); font-size: 19px; line-height: 1.35;
+    }
+    .principle strong { color: var(--cyan); }
+    .band { border: 1px solid var(--line); background: rgba(7, 27, 32, .82); border-radius: 18px; padding: 21px 24px; }
+    .band-title { display: flex; align-items: baseline; gap: 13px; margin-bottom: 16px; }
+    .band-title .n { color: var(--cyan); font-weight: 800; font-size: 15px; border: 1px solid #32747c; border-radius: 8px; padding: 6px 9px; }
+    .band-title h2 { margin: 0; font-size: 23px; letter-spacing: -.015em; }
+    .band-title p { margin: 0; color: var(--muted); font-size: 16px; }
+    .flow { display: grid; align-items: stretch; gap: 12px; }
+    .flow.top { grid-template-columns: 1.05fr 44px 1.18fr 44px 1fr 44px 1.2fr; }
+    .arrow { align-self: center; color: var(--cyan); font-size: 34px; font-weight: 400; text-align: center; }
+    .box { border: 1px solid #29616b; border-radius: 14px; background: linear-gradient(145deg, rgba(14, 42, 49, .98), rgba(8, 29, 35, .98)); padding: 18px 19px; min-height: 101px; }
+    .box .tag { color: var(--cyan); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; font-weight: 800; }
+    .box h3 { margin: 7px 0 4px; font-size: 21px; line-height: 1.15; }
+    .box p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.34; }
+    .loop { margin-top: 20px; display: grid; grid-template-columns: 1.08fr 68px 1.07fr; gap: 15px; align-items: stretch; }
+    .operations, .runtime { border: 1px solid #2c6973; border-radius: 18px; padding: 19px; background: linear-gradient(145deg, rgba(10, 36, 42, .98), rgba(8, 27, 33, .98)); }
+    .runtime { border-color: #356d91; box-shadow: inset 0 0 0 1px rgba(71, 156, 210, .08); }
+    .service-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+    .service-head h2 { margin: 5px 0 4px; font-size: 25px; }
+    .service-head p { margin: 0; color: var(--muted); font-size: 15px; }
+    .badge { flex: none; color: var(--green); border: 1px solid #35745d; border-radius: 999px; padding: 6px 10px; font-size: 13px; font-weight: 800; }
+    .mini-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-top: 15px; }
+    .mini { min-height: 91px; border: 1px solid #244d55; border-radius: 11px; padding: 12px; background: #0b242a; }
+    .mini b { display: block; font-size: 16px; margin-bottom: 5px; }
+    .mini span { color: var(--muted); font-size: 13px; line-height: 1.28; display: block; }
+    .mini.ai { border-color: #315e7f; background: #0b2530; }
+    .gateway { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 8px; color: var(--amber); }
+    .gateway .bi { font-size: 42px; line-height: 1; }
+    .gateway b { font-size: 14px; line-height: 1.18; }
+    .governance { margin-top: 20px; }
+    .services { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+    .svc { min-height: 106px; border: 1px solid #2a5861; border-radius: 13px; padding: 13px; background: rgba(10, 34, 40, .92); }
+    .svc .icon { font-size: 21px; color: var(--cyan); }
+    .svc b { display: block; margin: 7px 0 4px; font-size: 15px; }
+    .svc span { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.25; }
+    footer { margin-top: 18px; display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 14px; }
+    .legend { display: flex; gap: 22px; }
+    .legend b { color: var(--text); }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="eyebrow">ShiftGuard Fleet · Live Google Cloud architecture</div>
+      <h1>Governed autonomous factory recovery</h1>
+      <p class="subtitle">Detect → investigate → select → authorize → execute → verify → remember</p>
+    </div>
+    <div class="principle"><strong>Gemini makes bounded judgments.</strong><br />Deterministic code owns authorization, mutation, incident transitions and recovery criteria.</div>
+  </header>
+
+  <section class="band">
+    <div class="band-title"><span class="n">01</span><h2>Browser-independent operational loop</h2><p>Durable state and asynchronous execution continue without an open UI.</p></div>
+    <div class="flow top">
+      <div class="box"><div class="tag">Judge / operator</div><h3>React command center</h3><p>Scenario controls, live telemetry, agent trace, approval and measured result.</p></div>
+      <div class="arrow">→</div>
+      <div class="box"><div class="tag">Public Cloud Run</div><h3>Fastify Web/API</h3><p>HTTPS API and SSE projection. The browser never advances workflow state.</p></div>
+      <div class="arrow">↔</div>
+      <div class="box"><div class="tag">Durable state</div><h3>Firestore</h3><p>Runs, incidents, actions, policy records, verification and audit history.</p></div>
+      <div class="arrow">↔</div>
+      <div class="box"><div class="tag">Async scheduling</div><h3>Pub/Sub + Cloud Tasks</h3><p>Telemetry ticks, incident wake-up and bounded verification windows.</p></div>
+    </div>
+  </section>
+
+  <section class="loop">
+    <div class="operations">
+      <div class="service-head"><div><div class="eyebrow">Private Cloud Run</div><h2>Deterministic Operations service</h2><p>Safety-critical authority and causal digital twin.</p></div><span class="badge">PRIVATE</span></div>
+      <div class="mini-grid">
+        <div class="mini"><b>Detector</b><span>Correlated telemetry drift creates incidents.</span></div>
+        <div class="mini"><b>Option generator</b><span>Produces bounded eligible interventions.</span></div>
+        <div class="mini"><b>Policy gateway</b><span>Identity, state, envelope, risk and idempotency.</span></div>
+        <div class="mini"><b>Twin + verifier</b><span>Mutates only simulation; measures recovery.</span></div>
+      </div>
+    </div>
+
+    <div class="gateway"><div class="bi">⇄</div><b>DUAL<br />AGENT<br />GATEWAY</b></div>
+
+    <div class="runtime">
+      <div class="service-head"><div><div class="eyebrow" style="color:var(--blue)">Vertex AI Agent Runtime</div><h2>Google ADK specialist fleet</h2><p>One honest Registry fleet with four bounded roles.</p></div><span class="badge">MANAGED LIVE</span></div>
+      <div class="mini-grid">
+        <div class="mini ai"><b>Coordinator</b><span>Delegates, retries and escalates.</span></div>
+        <div class="mini ai"><b>Investigator</b><span>Builds evidence-based hypotheses.</span></div>
+        <div class="mini ai"><b>Planner</b><span>Selects one structured recovery option.</span></div>
+        <div class="mini ai"><b>Verifier</b><span>Reads post-action evidence independently.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band governance">
+    <div class="band-title"><span class="n">02</span><h2>Fortified enterprise controls</h2><p>Every named managed capability is demonstrated in the hosted build.</p></div>
+    <div class="services">
+      <div class="svc"><div class="icon">✦</div><b>Gemini 3.5 Flash-Lite</b><span>Structured investigation and planning.</span></div>
+      <div class="svc"><div class="icon">◉</div><b>Agent Identity</b><span>Dedicated principal and keyless OIDC invocation.</span></div>
+      <div class="svc"><div class="icon">⌘</div><b>Agent Registry</b><span>Real deployed fleet and governed endpoints.</span></div>
+      <div class="svc"><div class="icon">↔</div><b>Agent Gateway</b><span>Ingress screening and default-deny egress.</span></div>
+      <div class="svc"><div class="icon">⬡</div><b>Model Armor</b><span>Fail-closed request screening; poison blocked.</span></div>
+      <div class="svc"><div class="icon">◇</div><b>Memory Bank</b><span>Retrieve before investigation; promote verified only.</span></div>
+      <div class="svc"><div class="icon">⌁</div><b>Observability</b><span>Managed Runtime logs and governed tool traces.</span></div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="legend"><span><i class="dot" style="background:var(--blue)"></i><b>Agentic judgment</b></span><span><i class="dot" style="background:var(--cyan)"></i><b>Deterministic safety</b></span><span><i class="dot" style="background:var(--green)"></i><b>Verified outcome</b></span></div>
+    <div>Synthetic digital twin only · no direct industrial control · no safety-certification claim</div>
+  </footer>
+</main>
+</body>
+</html>
