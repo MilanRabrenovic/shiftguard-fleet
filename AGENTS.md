@@ -32,6 +32,10 @@ The full state machines, demo-integrity rules, and current gap list live in [doc
    - Add a dated entry to the **Handoff log** in `docs/PROJECT_STATE.md` for material work. Keep entries factual and concise.
 6. If documentation is already correct and no material state changed, say so in the handoff rather than making noise-only edits.
 
+## Communication for future chats
+
+Use the `caveman` skill in `lite` mode by default for user-facing commentary and final responses. Use normal detailed prose for security warnings, irreversible actions, deployment instructions, complex debugging conclusions, or whenever compression could create ambiguity.
+
 ## Infrastructure guardrails
 
 - Do not run `npm run bootstrap:gcp`, `terraform apply`, or any destructive Cloud command without the user's explicit confirmation and the intended Google Cloud project ID.

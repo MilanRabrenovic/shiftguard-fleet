@@ -7,11 +7,10 @@
   "dependencies": {
     "@google-cloud/firestore": "^8.7.1",
     "@google-cloud/modelarmor": "^0.8.0",
-    "@google-cloud/pubsub": "^5.0.0",
-    "@google-cloud/spanner": "^8.0.0",
-    "@google-cloud/storage": "^7.16.0",
+    "@google-cloud/pubsub": "^6.0.1",
+    "@google-cloud/spanner": "^8.11.0",
+    "@google-cloud/storage": "^8.0.1",
     "@google-cloud/tasks": "^6.3.0",
-    "@google/adk": "^1.6.0",
     "@shadow-moc/contracts": "*",
     "@shadow-moc/domain": "*",
     "google-auth-library": "^10.9.1"

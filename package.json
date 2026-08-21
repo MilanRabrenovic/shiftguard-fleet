@@ -23,6 +23,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "screenshots:ui": "node scripts/capture-ui-milestone.mjs",
     "test:watch": "vitest",
     "evals": "node --import tsx scripts/evaluate.ts",
     "verify": "npm run typecheck && npm run test && npm run build",
@@ -31,6 +32,7 @@
     "probe:model-armor": "node --import tsx scripts/probe-model-armor.ts",
     "probe:agent-gateway-ingress": "node --import tsx scripts/probe-agent-gateway-ingress.ts",
     "test:hosted-reliability": "node --import tsx scripts/run-hosted-reliability.ts",
+    "test:hosted-memory-proof": "node --import tsx scripts/run-hosted-memory-proof.ts",
     "bootstrap:gcp": "node scripts/bootstrap-gcp.mjs",
     "seed:gcp": "node scripts/seed-gcp.mjs",
     "start": "npm run start -w @shadow-moc/web-api"

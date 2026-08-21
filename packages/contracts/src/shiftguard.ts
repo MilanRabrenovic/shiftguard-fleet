@@ -74,6 +74,50 @@ export const recoveryOptionSchema = z.object({
 });
 export type RecoveryOption = z.infer<typeof recoveryOptionSchema>;
 
+export const plannerRecommendationSchema = z.object({
+  selectedOptionId: z.string().min(1),
+  rankedOptionIds: z.array(z.string().min(1)).min(1),
+  rationale: z.string().min(1).max(800),
+  evidenceIds: z.array(z.string().min(1)),
+  memoryIds: z.array(z.string().min(1)),
+  rejectedOptions: z.array(z.object({optionId: z.string().min(1), reason: z.string().min(1).max(300)}).strict())
+}).strict();
+export type PlannerRecommendation = z.infer<typeof plannerRecommendationSchema>;
+
+export const plannerDecisionSchema = z.object({
+  id: z.string(),
+  attempt: z.number().int().positive(),
+  recommendation: plannerRecommendationSchema,
+  validation: z.enum(["VALID", "INVALID"]),
+  validationReason: z.string(),
+  policyResult: z.enum(["ALLOWED", "REQUIRES_APPROVAL", "FORBIDDEN"]).nullable(),
+  executor: z.enum(["RECORDED", "AGENT_RUNTIME"]),
+  createdAt: z.string().datetime()
+});
+export type PlannerDecision = z.infer<typeof plannerDecisionSchema>;
+
+export const retrievedVerifiedMemorySchema = z.object({
+  id: z.string(),
+  source: z.enum(["MEMORY_BANK", "RECORDED"]),
+  cause: z.string(),
+  intervention: z.string(),
+  outcome: z.string(),
+  matchedFacts: z.array(z.string()),
+  retrievedAt: z.string().datetime()
+});
+export type RetrievedVerifiedMemory = z.infer<typeof retrievedVerifiedMemorySchema>;
+
+export const interventionForecastSchema = z.object({
+  optionId: z.string(),
+  expectedSignalDirections: z.array(z.string()).min(1),
+  affectedMeasurements: z.array(z.string()).min(1),
+  operationalDisruption: z.enum(["LOW", "MEDIUM", "HIGH"]),
+  reversible: z.boolean(),
+  expectedResponse: z.enum(["LIMITED", "MODERATE", "STRONG"]),
+  uncertainty: z.enum(["LOW", "MEDIUM", "HIGH"])
+}).strict();
+export type InterventionForecast = z.infer<typeof interventionForecastSchema>;
+
 export const actionRecordSchema = z.object({
   id: z.string(),
   optionId: z.string(),
@@ -135,6 +179,7 @@ export const incidentSchema = z.object({
   evidence: z.array(evidenceSchema),
   hypotheses: z.array(hypothesisSchema),
   options: z.array(recoveryOptionSchema),
+  plannerDecisions: z.array(plannerDecisionSchema),
   actions: z.array(actionRecordSchema),
   verifications: z.array(verificationSchema),
   assignedAgents: z.array(z.string()),
@@ -155,6 +200,7 @@ export const scenarioRunSchema = z.object({
   executions: z.array(agentExecutionSchema),
   audit: z.array(auditEventSchema),
   workOrders: z.array(z.object({id: z.string(), kind: z.string(), priority: z.string(), status: z.string(), summary: z.string()})),
+  retrievedMemories: z.array(retrievedVerifiedMemorySchema),
   memories: z.array(z.object({id: z.string(), status: z.literal("VERIFIED"), cause: z.string(), intervention: z.string(), outcome: z.string()}))
 });
 export type ScenarioRun = z.infer<typeof scenarioRunSchema>;

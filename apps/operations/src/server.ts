@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import {z} from "zod";
 import type {RecoveryOption, ScenarioRun, TelemetrySample} from "@shadow-moc/contracts";
-import {applyDigitalTwinAction, evaluateActionPolicy, ShiftGuardOrchestrator, verifyRecoveryWindow} from "@shadow-moc/domain";
+import {applyDigitalTwinAction, evaluateActionPolicy, forecastIntervention, ShiftGuardOrchestrator, verifyRecoveryWindow} from "@shadow-moc/domain";
 import {AgentPlatformMemoryBank, AgentRuntimeSpecialistExecutor, FirestoreScenarioRepository} from "@shadow-moc/google";
 
 const required = (name: string): string => {
@@ -84,16 +84,34 @@ app.post("/internal/tools/get-incident-evidence", async (request, reply) => {
   try {
     requireAgent(request.headers["x-shiftguard-agent"], ["incident_coordinator", "process_investigator"]);
     const parsed = incidentRequestSchema.parse(request.body); const run = await ownedRun(parsed.runId, parsed.incidentId);
-    return {incident: run.incident, telemetry: run.telemetry.slice(-20), verifiedMemories: run.memories, workOrders: run.workOrders};
+    return {incident: run.incident, telemetry: run.telemetry.slice(-20), retrievedVerifiedMemories: run.retrievedMemories, workOrders: run.workOrders};
   } catch (error) {return reply.code(403).send({error: error instanceof Error ? error.message : "Tool request failed."});}
 });
 
 app.post("/internal/tools/simulate-intervention", async (request, reply) => {
   try {
     requireAgent(request.headers["x-shiftguard-agent"], ["recovery_planner_reader"]);
-    const parsed = interventionSchema.parse(request.body); const run = await ownedRun(parsed.runId, parsed.incidentId); const option = optionFor(parsed.action, parsed.amount);
-    const current = latest(run);
-    return {option, current, projected: applyDigitalTwinAction(current, option, run.controls), mutationApplied: false};
+    const parsed = interventionSchema.parse(request.body); const run = await ownedRun(parsed.runId, parsed.incidentId);
+    const attempted = new Set(run.incident!.actions.map((action) => action.optionId));
+    const option = run.incident!.options.find((candidate) => candidate.action === parsed.action && !attempted.has(candidate.id) && (parsed.amount == null || candidate.amount === parsed.amount));
+    if (!option || option.policy === "FORBIDDEN") return reply.code(403).send({error: "The requested intervention is not a persisted eligible option."});
+    return {option: {id: option.id, label: option.label, action: option.action, amount: option.amount, risk: option.risk, policy: option.policy}, forecast: forecastIntervention(option), mutationApplied: false};
+  } catch (error) {return reply.code(403).send({error: error instanceof Error ? error.message : "Tool request failed."});}
+});
+
+app.post("/internal/tools/simulate-interventions", async (request, reply) => {
+  try {
+    requireAgent(request.headers["x-shiftguard-agent"], ["recovery_planner_reader"]);
+    const parsed = incidentRequestSchema.parse(request.body); const run = await ownedRun(parsed.runId, parsed.incidentId);
+    const attempted = new Set(run.incident!.actions.map((action) => action.optionId));
+    const options = run.incident!.options
+      .filter((option) => !attempted.has(option.id) && option.policy !== "FORBIDDEN")
+      .map((option) => ({
+        option: {id: option.id, label: option.label, action: option.action, amount: option.amount, risk: option.risk, policy: option.policy},
+        forecast: forecastIntervention(option)
+      }));
+    if (!options.length) return reply.code(403).send({error: "No persisted eligible recovery option remains."});
+    return {options, mutationApplied: false};
   } catch (error) {return reply.code(403).send({error: error instanceof Error ? error.message : "Tool request failed."});}
 });
 

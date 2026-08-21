@@ -1,8 +1,8 @@
 import {randomUUID} from "node:crypto";
 import type {
   ActionRecord, AgentExecution, AuditEvent, DiagnosticHypothesis, EvidenceItem,
-  Factory, Incident, RecoveryOption, ScenarioControl, ScenarioRun, TelemetrySample,
-  VerificationResult
+  Factory, Incident, InterventionForecast, PlannerDecision, PlannerRecommendation, RecoveryOption,
+  RetrievedVerifiedMemory, ScenarioControl, ScenarioRun, TelemetrySample, VerificationResult
 } from "@shadow-moc/contracts";
 import {
   FIRST_ACTION_TARGETS,
@@ -200,6 +200,34 @@ export const verifyRecoveryWindow = (before: TelemetrySample, window: TelemetryS
   return {attempt, result, summary: recovered ? (action === "CONTROLLED_SHUTDOWN" ? "Human-approved safe shutdown was independently verified." : "The post-action telemetry window satisfies every deterministic recovery criterion.") : result === "PARTIAL" ? "Telemetry improved, but at least one recovery criterion remains unmet." : "The intervention did not produce a sufficient measured response.", checkedAt: now(), criteria};
 };
 
+export const forecastIntervention = (option: RecoveryOption): InterventionForecast => {
+  const forecasts: Record<RecoveryOption["action"], Omit<InterventionForecast, "optionId">> = {
+    REDUCE_THROUGHPUT: {expectedSignalDirections: ["Thermal load decreases", "Hydraulic demand decreases"], affectedMeasurements: ["outlet temperature", "line throughput"], operationalDisruption: "LOW", reversible: true, expectedResponse: "MODERATE", uncertainty: "MEDIUM"},
+    SHIFT_LOAD: {expectedSignalDirections: ["M-04 duty decreases", "Line A duty increases"], affectedMeasurements: ["outlet temperature", "line throughput", "coolant pressure"], operationalDisruption: "MEDIUM", reversible: true, expectedResponse: "STRONG", uncertainty: "MEDIUM"},
+    OPEN_COOLANT_BYPASS: {expectedSignalDirections: ["Coolant flow increases", "Thermal margin increases"], affectedMeasurements: ["coolant flow", "outlet temperature", "coolant pressure"], operationalDisruption: "MEDIUM", reversible: true, expectedResponse: "STRONG", uncertainty: "MEDIUM"},
+    SWITCH_BACKUP_PUMP: {expectedSignalDirections: ["Hydraulic pressure increases", "Leakage contribution decreases"], affectedMeasurements: ["coolant pressure", "pump leakage", "vibration"], operationalDisruption: "MEDIUM", reversible: true, expectedResponse: "STRONG", uncertainty: "MEDIUM"},
+    RESET_VALVE_CONTROLLER: {expectedSignalDirections: ["Valve response lag decreases", "Coolant flow increases"], affectedMeasurements: ["valve response", "coolant flow", "outlet temperature"], operationalDisruption: "LOW", reversible: true, expectedResponse: "MODERATE", uncertainty: "MEDIUM"},
+    CONTROLLED_SHUTDOWN: {expectedSignalDirections: ["Process heat generation stops", "Production throughput stops"], affectedMeasurements: ["line throughput", "outlet temperature", "vibration"], operationalDisruption: "HIGH", reversible: false, expectedResponse: "STRONG", uncertainty: "LOW"},
+    CALIBRATION_WORK_ORDER: {expectedSignalDirections: ["No production parameter changes"], affectedMeasurements: ["sensor confidence"], operationalDisruption: "LOW", reversible: true, expectedResponse: "LIMITED", uncertainty: "HIGH"}
+  };
+  return {optionId: option.id, ...forecasts[option.action]};
+};
+
+export const buildInitialMemoryQuery = (sample: TelemetrySample): {query: string; signalFacts: string[]} => {
+  const facts = [
+    ...(sample.coolantPressure < SHIFTGUARD_FACTORY.baselines.coolantPressure - 2 ? ["coolant pressure declining"] : []),
+    ...(sample.outletTemperature > SHIFTGUARD_FACTORY.baselines.outletTemperature + 3 ? ["outlet temperature increasing"] : []),
+    ...(sample.vibration > SHIFTGUARD_FACTORY.baselines.vibration + 0.25 ? ["vibration increasing"] : []),
+    ...((sample.coolantFlow ?? SHIFTGUARD_FACTORY.baselines.coolantFlow ?? 0) < (SHIFTGUARD_FACTORY.baselines.coolantFlow ?? 0) - 0.5 ? ["coolant flow below baseline"] : []),
+    ...((sample.pumpLeakageIndex ?? 0) >= 0.3 ? ["pump leakage elevated"] : []),
+    ...((sample.valveResponseLagMs ?? 0) >= 250 ? ["valve response delayed"] : [])
+  ];
+  return {
+    query: `Northstar factory, M-04 hydraulic press, thermal processing. ${facts.join(", ")}. Retrieve previously verified operational incidents with comparable evidence.`,
+    signalFacts: facts
+  };
+};
+
 export interface ActionPolicyInput {
   agent: string;
   incident: Incident;
@@ -232,7 +260,7 @@ export interface ScenarioRepository {
   get(runId: string): Promise<ScenarioRun | null>;
   save(run: ScenarioRun): Promise<void>;
   reset(runId: string): Promise<ScenarioRun | null>;
-  findByIncidentId(incidentId: string): Promise<ScenarioRun | null>;
+  findByIncidentId(incidentId: string, actionId?: string): Promise<ScenarioRun | null>;
 }
 
 export interface ShiftGuardAgentExecutor {
@@ -241,12 +269,27 @@ export interface ShiftGuardAgentExecutor {
     run: ScenarioRun;
     agent: Exclude<AgentExecution["agent"], "deterministic_policy">;
     label: string;
-  }): Promise<string>;
+  }): Promise<{summary: string; plannerRecommendation?: PlannerRecommendation}>;
 }
 
-export interface VerifiedMemorySink {
-  readonly kind: "MEMORY_BANK";
+export interface VerifiedMemoryStore {
+  readonly kind: "RECORDED" | "MEMORY_BANK";
+  retrieve(input: {factoryId: string; machineId: string; query: string; signalFacts: string[]}): Promise<RetrievedVerifiedMemory[]>;
   promote(input: {run: ScenarioRun; memory: ScenarioRun["memories"][number]}): Promise<void>;
+}
+
+export class InMemoryVerifiedMemoryStore implements VerifiedMemoryStore {
+  public readonly kind = "RECORDED" as const;
+  private readonly memories: Array<ScenarioRun["memories"][number]>;
+  public constructor(seed: Array<ScenarioRun["memories"][number]> = [{id: "INC-087", status: "VERIFIED", cause: "Cooling-loop degradation supported by correlated telemetry", intervention: "Shift 18% load to Line A", outcome: "A deterministic post-action telemetry window verified recovery"}]) {
+    this.memories = structuredClone(seed);
+  }
+  public async retrieve(input: {signalFacts: string[]}): Promise<RetrievedVerifiedMemory[]> {
+    return this.memories.slice(-3).reverse().map((memory) => ({id: memory.id, source: "RECORDED", cause: memory.cause, intervention: memory.intervention, outcome: memory.outcome, matchedFacts: ["same M-04 hydraulic press", ...input.signalFacts.slice(0, 3)], retrievedAt: now()}));
+  }
+  public async promote({memory}: {run: ScenarioRun; memory: ScenarioRun["memories"][number]}): Promise<void> {
+    this.memories.push(structuredClone(memory));
+  }
 }
 
 export type RunListener = (run: ScenarioRun) => void;
@@ -256,7 +299,7 @@ export class InMemoryScenarioRepository implements ScenarioRepository {
   private readonly listeners = new Map<string, Set<RunListener>>();
   public async create(controls: ScenarioControl): Promise<ScenarioRun> {
     const timestamp = now();
-    const run: ScenarioRun = {id: uid("run"), status: "READY", mode: "RECORDED", controls, createdAt: timestamp, updatedAt: timestamp, telemetry: [], incident: null, executions: [], audit: [], workOrders: [], memories: []};
+    const run: ScenarioRun = {id: uid("run"), status: "READY", mode: "RECORDED", controls, createdAt: timestamp, updatedAt: timestamp, telemetry: [], incident: null, executions: [], audit: [], workOrders: [], retrievedMemories: [], memories: []};
     this.runs.set(run.id, structuredClone(run));
     return structuredClone(run);
   }
@@ -268,11 +311,15 @@ export class InMemoryScenarioRepository implements ScenarioRepository {
   }
   public async reset(runId: string): Promise<ScenarioRun | null> {
     const current = this.runs.get(runId); if (!current) return null;
-    const reset: ScenarioRun = {...current, status: "READY", updatedAt: now(), telemetry: [], incident: null, executions: [], audit: [], workOrders: [], memories: []};
+    const reset: ScenarioRun = {...current, status: "READY", updatedAt: now(), telemetry: [], incident: null, executions: [], audit: [], workOrders: [], retrievedMemories: [], memories: []};
     await this.save(reset); return structuredClone(reset);
   }
-  public async findByIncidentId(incidentId: string): Promise<ScenarioRun | null> {
-    for (const run of this.runs.values()) if (run.incident?.id === incidentId) return structuredClone(run);
+  public async findByIncidentId(incidentId: string, actionId?: string): Promise<ScenarioRun | null> {
+    for (const run of this.runs.values()) {
+      if (run.incident?.id !== incidentId) continue;
+      if (actionId && !run.incident.actions.some((action) => action.id === actionId)) continue;
+      return structuredClone(run);
+    }
     return null;
   }
   public subscribe(runId: string, listener: RunListener): () => void {
@@ -285,15 +332,59 @@ const pushAudit = (run: ScenarioRun, type: AuditEvent["type"], title: string, de
   run.audit.push({id: uid("audit"), type, title, detail, timestamp: now()});
 };
 
-const executeAgent = async (run: ScenarioRun, repository: ScenarioRepository, agent: AgentExecution["agent"], label: string, summary: string, delay: number, managed?: ShiftGuardAgentExecutor): Promise<void> => {
+const recordedPlannerRecommendation = (run: ScenarioRun): PlannerRecommendation => {
+  const incident = run.incident!;
+  const attempted = new Set(incident.actions.map((action) => action.optionId));
+  const eligible = incident.options.filter((option) => !attempted.has(option.id));
+  const preferredActions: RecoveryOption["action"][] = ["RESET_VALVE_CONTROLLER", "REDUCE_THROUGHPUT", "SWITCH_BACKUP_PUMP", "OPEN_COOLANT_BYPASS", "SHIFT_LOAD", "CONTROLLED_SHUTDOWN"];
+  const ranked = [...eligible].sort((left, right) => preferredActions.indexOf(left.action) - preferredActions.indexOf(right.action));
+  const selected = ranked[0];
+  if (!selected) throw new Error("No unattempted recovery option is available for recorded planning.");
+  const priorFailure = incident.verifications.at(-1);
+  const rationale = priorFailure && priorFailure.result !== "RECOVERED"
+    ? `${priorFailure.result} verification excludes the previous intervention; ${selected.label} is the next bounded reversible option supported by current evidence.`
+    : `${selected.label} is the least disruptive reversible option supported by current evidence; actual recovery remains subject to measured verification.`;
+  return {
+    selectedOptionId: selected.id,
+    rankedOptionIds: ranked.map((option) => option.id),
+    rationale,
+    evidenceIds: incident.evidence.slice(0, 3).map((item) => item.id),
+    memoryIds: run.retrievedMemories.slice(0, 2).map((memory) => memory.id),
+    rejectedOptions: ranked.slice(1).map((option) => ({optionId: option.id, reason: `${option.label} has greater operational disruption or is reserved for escalation.`}))
+  };
+};
+
+export const validatePlannerRecommendation = (run: ScenarioRun, recommendation: PlannerRecommendation): {valid: boolean; reason: string; option?: RecoveryOption} => {
+  const incident = run.incident;
+  if (!incident) return {valid: false, reason: "Planner recommendation has no incident context."};
+  const attempted = new Set(incident.actions.map((action) => action.optionId));
+  const eligible = incident.options.filter((option) => !attempted.has(option.id) && option.policy !== "FORBIDDEN");
+  const option = eligible.find((candidate) => candidate.id === recommendation.selectedOptionId);
+  if (!option) return {valid: false, reason: "Selected option is unknown, incompatible, or already attempted."};
+  if (recommendation.rankedOptionIds[0] !== recommendation.selectedOptionId) return {valid: false, reason: "Selected option must be ranked first."};
+  if (new Set(recommendation.rankedOptionIds).size !== recommendation.rankedOptionIds.length) return {valid: false, reason: "Planner ranking contains duplicate options."};
+  if (recommendation.rankedOptionIds.some((id) => !eligible.some((candidate) => candidate.id === id))) return {valid: false, reason: "Planner ranking contains an ineligible option."};
+  const evidenceIds = new Set(incident.evidence.map((item) => item.id));
+  if (!recommendation.evidenceIds.length || recommendation.evidenceIds.some((id) => !evidenceIds.has(id))) return {valid: false, reason: "Planner recommendation must cite persisted incident evidence."};
+  const memoryIds = new Set(run.retrievedMemories.map((item) => item.id));
+  if (recommendation.memoryIds.some((id) => !memoryIds.has(id))) return {valid: false, reason: "Planner recommendation cites memory that was not retrieved for this run."};
+  const serialized = JSON.stringify(recommendation);
+  for (const forbidden of [run.controls.scenario, "expectedOutcome", "expectedFinding", "expectedSeverity", "expectedPolicyRule", "firstResponse"]) {
+    if (serialized.includes(forbidden)) return {valid: false, reason: `Planner recommendation contains forbidden runtime metadata: ${forbidden}.`};
+  }
+  return {valid: true, reason: "Recommendation references an eligible option and persisted evidence.", option};
+};
+
+const executeAgent = async (run: ScenarioRun, repository: ScenarioRepository, agent: AgentExecution["agent"], label: string, summary: string, delay: number, managed?: ShiftGuardAgentExecutor): Promise<{summary: string; plannerRecommendation?: PlannerRecommendation}> => {
   const executor = agent === "deterministic_policy" ? "DETERMINISTIC" : managed?.kind ?? "RECORDED";
   const execution: AgentExecution = {id: uid("exec"), agent, label, status: "RUNNING", summary: "Working from persisted incident evidence…", executor, startedAt: now()};
   run.executions.push(execution); pushAudit(run, agent === "deterministic_policy" ? "POLICY" : "AGENT", `${label} started`, execution.summary); await repository.save(run);
   try {
-    const resolvedSummary = agent !== "deterministic_policy" && managed
+    const result = agent !== "deterministic_policy" && managed
       ? await managed.execute({run: structuredClone(run), agent, label})
-      : (await sleep(delay), summary);
-    execution.status = "COMPLETED"; execution.summary = resolvedSummary; execution.completedAt = now(); pushAudit(run, agent === "deterministic_policy" ? "POLICY" : "AGENT", `${label} completed`, resolvedSummary); await repository.save(run);
+      : (await sleep(delay), {summary, ...(agent === "recovery_planner" ? {plannerRecommendation: recordedPlannerRecommendation(run)} : {})});
+    execution.status = "COMPLETED"; execution.summary = result.summary; execution.completedAt = now(); pushAudit(run, agent === "deterministic_policy" ? "POLICY" : "AGENT", `${label} completed`, result.summary); await repository.save(run);
+    return result;
   } catch (error) {
     execution.status = "FAILED"; execution.summary = error instanceof Error ? error.message : "Managed agent execution failed."; execution.completedAt = now(); pushAudit(run, "AGENT", `${label} failed`, execution.summary); await repository.save(run); throw error;
   }
@@ -332,7 +423,7 @@ const sample = (index: number, controls: ScenarioControl, phase: "NORMAL" | "DRI
 
 const makeIncident = (latest: TelemetrySample): Incident => {
   const deviation = calculateProcessDeviation(latest);
-  return {id: `INC-${incidentSequence++}`, machineId: "M-04", stage: "DETECTED", detectedAt: now(), updatedAt: now(), version: 0, processDeviationIndex: deviation.index, correlatedDeviations: deviation.correlated, projectedThresholdMinutes: 34, summary: "Correlated hydraulic pressure, temperature and vibration drift detected on Primary Press B.", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], actions: [], verifications: [], assignedAgents: []};
+  return {id: `INC-${incidentSequence++}`, machineId: "M-04", stage: "DETECTED", detectedAt: now(), updatedAt: now(), version: 0, processDeviationIndex: deviation.index, correlatedDeviations: deviation.correlated, projectedThresholdMinutes: 34, summary: "Correlated hydraulic pressure, temperature and vibration drift detected on Primary Press B.", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], plannerDecisions: [], actions: [], verifications: [], assignedAgents: []};
 };
 
 const throughputOption = (): RecoveryOption => ({id: "option-throughput", label: "Reduce Line B throughput by 8%", action: "REDUCE_THROUGHPUT", amount: 8, risk: "LOW", expectedResponse: "Reduce heat and hydraulic demand while preserving production", policy: "ALLOWED"});
@@ -385,9 +476,9 @@ export class ShiftGuardOrchestrator {
     private readonly repository: ScenarioRepository,
     private readonly tickMs = 280,
     private readonly managedAgents?: ShiftGuardAgentExecutor,
-    private readonly verifiedMemorySink?: VerifiedMemorySink
+    private readonly verifiedMemoryStore: VerifiedMemoryStore = new InMemoryVerifiedMemoryStore()
   ) {}
-  private executeAgent(run: ScenarioRun, agent: AgentExecution["agent"], label: string, summary: string, delay: number): Promise<void> {
+  private executeAgent(run: ScenarioRun, agent: AgentExecution["agent"], label: string, summary: string, delay: number): Promise<{summary: string; plannerRecommendation?: PlannerRecommendation}> {
     return executeAgent(run, this.repository, agent, label, summary, delay, this.managedAgents);
   }
   private delay(run: ScenarioRun, multiplier = 1): number {return this.tickMs * (run.controls.speed === "NORMAL" ? 2.5 : 1) * multiplier;}
@@ -412,7 +503,7 @@ export class ShiftGuardOrchestrator {
   }
 
   public async approveAction(incidentId: string, actionId: string, approvedBy: string): Promise<ScenarioRun> {
-    const run = await this.repository.findByIncidentId(incidentId);
+    const run = await this.repository.findByIncidentId(incidentId, actionId);
     if (!run?.incident || run.status !== "AWAITING_APPROVAL") throw new Error("Incident is not awaiting human approval.");
     const incident = run.incident; const action = incident.actions.find((item) => item.id === actionId); const option = incident.options.find((item) => item.id === action?.optionId);
     if (!action || !option || action.status !== "PROPOSED") throw new Error("Pending action was not found.");
@@ -430,7 +521,7 @@ export class ShiftGuardOrchestrator {
   }
 
   public async rejectAction(incidentId: string, actionId: string, rejectedBy: string): Promise<ScenarioRun> {
-    const run = await this.repository.findByIncidentId(incidentId);
+    const run = await this.repository.findByIncidentId(incidentId, actionId);
     if (!run?.incident || run.status !== "AWAITING_APPROVAL") throw new Error("Incident is not awaiting human approval.");
     const action = run.incident.actions.find((item) => item.id === actionId); if (!action || action.status !== "PROPOSED") throw new Error("Pending action was not found.");
     action.status = "REJECTED"; action.approvedBy = rejectedBy; pushAudit(run, "POLICY", "Human rejected proposed action", `${rejectedBy} rejected ${action.label}. No simulator mutation occurred.`);
@@ -464,6 +555,15 @@ export class ShiftGuardOrchestrator {
       const incident = run.incident;
       incident.stage = "TRIAGING"; incident.version += 1; incident.assignedAgents = ["incident_coordinator"];
       await this.executeAgent(run, "incident_coordinator", "Incident Coordinator", "Correlated evidence warrants specialist process investigation.", this.delay(run, 2));
+      const memoryContext = buildInitialMemoryQuery(run.telemetry.at(-1)!);
+      try {
+        run.retrievedMemories = await this.verifiedMemoryStore.retrieve({factoryId: SHIFTGUARD_FACTORY.id, machineId: incident.machineId, query: memoryContext.query, signalFacts: memoryContext.signalFacts});
+        pushAudit(run, "MEMORY", "Verified incident memory retrieved", `${run.retrievedMemories.length} verified historical incident(s) retrieved from ${this.verifiedMemoryStore.kind}; query used machine context and abnormal signals, not a diagnosis.`);
+      } catch (error) {
+        run.retrievedMemories = [];
+        pushAudit(run, "MEMORY", "Verified memory retrieval unavailable", error instanceof Error ? error.message : "Memory retrieval failed without a recorded fallback.");
+      }
+      await this.repository.save(run);
       incident.stage = "INVESTIGATING"; incident.version += 1; incident.assignedAgents.push("process_investigator");
       const assessment = assessTelemetryPattern(run.telemetry);
       await this.executeAgent(run, "process_investigator", "Process Investigator", assessment.summary, this.delay(run, 2));
@@ -477,17 +577,29 @@ export class ShiftGuardOrchestrator {
   }
 
   private async executeRecoveryCycle(run: ScenarioRun, cause: string): Promise<void> {
-    const incident = run.incident!; incident.stage = "PLANNING"; incident.version += 1; incident.assignedAgents.push("recovery_planner"); incident.options = recoveryOptionsFor(cause, run.telemetry.at(-1)!);
-    await this.executeAgent(run, "recovery_planner", "Recovery Planner", `Compared ${incident.options.length} cause-specific interventions for ${cause}.`, this.delay(run, 2));
+    const incident = run.incident!; incident.options = recoveryOptionsFor(cause, run.telemetry.at(-1)!); incident.assignedAgents.push("recovery_planner");
     for (let attempt = 1; attempt <= Math.min(2, incident.options.length); attempt += 1) {
-      const option = incident.options[attempt - 1]!;
-      if (attempt > 1) {
-        incident.stage = "REPLANNING"; incident.version += 1;
-        pushAudit(run, "INCIDENT", "Replanning routed", "The deterministic incident transition returned the measured failure to the bounded Recovery Planner.");
-        await this.repository.save(run);
-        await this.executeAgent(run, "recovery_planner", "Recovery Planner", `Selected ${option.label}; the previous action and its measured response remain in evidence.`, this.delay(run, 2));
+      incident.stage = attempt === 1 ? "PLANNING" : "REPLANNING"; incident.version += 1;
+      if (attempt > 1) pushAudit(run, "INCIDENT", "Replanning routed", "Measured verification failure returned the incident to Planner; the failed option is no longer eligible.");
+      await this.repository.save(run);
+      let agentResult: Awaited<ReturnType<ShiftGuardAgentExecutor["execute"]>>;
+      try {
+        agentResult = await this.executeAgent(run, "recovery_planner", "Recovery Planner", attempt === 1 ? `Compared bounded cause-compatible interventions for ${cause}.` : "Replanned from the measured response and excluded the failed intervention.", this.delay(run, 2));
+      } catch (error) {
+        return await this.escalate(run, cause, `Planner structured response was unavailable: ${error instanceof Error ? error.message : "unknown Planner failure"}. No fallback action was selected.`);
       }
+      const recommendation = agentResult.plannerRecommendation;
+      if (!recommendation) return await this.escalate(run, cause, "Planner returned no structured recommendation; no fallback action was selected.");
+      const validation = validatePlannerRecommendation(run, recommendation);
+      const plannerDecision: PlannerDecision = {id: uid("planner-decision"), attempt, recommendation, validation: validation.valid ? "VALID" : "INVALID", validationReason: validation.reason, policyResult: null, executor: this.managedAgents?.kind ?? "RECORDED", createdAt: now()};
+      incident.plannerDecisions.push(plannerDecision);
+      pushAudit(run, "AGENT", validation.valid ? "Planner selection validated" : "Planner selection rejected", validation.valid ? `${recommendation.selectedOptionId} was selected from persisted eligible options and cited current evidence.` : validation.reason);
+      await this.repository.save(run);
+      if (!validation.valid || !validation.option) return await this.escalate(run, cause, `Planner recommendation failed closed: ${validation.reason}`);
+      const option = validation.option;
       const before = run.telemetry.at(-1)!; const authorization = await this.applyOption(run, option, attempt);
+      plannerDecision.policyResult = incident.actions.at(-1)?.policy ?? null;
+      await this.repository.save(run);
       if (authorization === "PENDING") return;
       if (authorization === "BLOCKED") return await this.escalate(run, cause, "Deterministic policy blocked the remaining recovery option.");
       const window = await this.appendActionWindow(run, before, option, cause);
@@ -526,9 +638,9 @@ export class ShiftGuardOrchestrator {
     const incident = run.incident!; incident.stage = "RECOVERED"; incident.version += 1;
     const workOrder = workOrderFor(cause, false); run.workOrders.push(workOrder); incident.workOrderId = workOrder.id; pushAudit(run, "WORK_ORDER", `${workOrder.id} created`, workOrder.summary);
     const memory = {id: uid("memory"), status: "VERIFIED" as const, cause: `${cause} supported by correlated telemetry`, intervention, outcome: "A deterministic post-action telemetry window verified the final state before memory promotion"};
-    if (this.verifiedMemorySink) await this.verifiedMemorySink.promote({run, memory});
+    await this.verifiedMemoryStore.promote({run, memory});
     incident.stage = "RESOLVED"; incident.version += 1;
-    run.memories.push(memory); incident.memoryId = memory.id; pushAudit(run, "MEMORY", "Verified incident memory promoted", `Only the independently verified resolution was promoted; hypotheses and failed plans were not stored as facts.${this.verifiedMemorySink ? ` Managed sink: ${this.verifiedMemorySink.kind}.` : ""}`); run.status = "COMPLETED"; await this.repository.save(run);
+    run.memories.push(memory); incident.memoryId = memory.id; pushAudit(run, "MEMORY", "Verified incident memory promoted", `Only the independently verified resolution was promoted; hypotheses and failed plans were not stored as facts. Store: ${this.verifiedMemoryStore.kind}.`); run.status = "COMPLETED"; await this.repository.save(run);
   }
 
   private async escalate(run: ScenarioRun, cause: string, reason: string): Promise<void> {

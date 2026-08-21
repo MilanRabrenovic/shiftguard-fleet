@@ -13,7 +13,7 @@ npm install
 npm run demo
 ```
 
-Open <http://localhost:3000>, open **Demo Controls**, keep **Cooling degradation**, and select **Start autonomous run**. The backend continues if the page closes.
+Open <http://localhost:3000>, select **Run demo scenario**, keep **Thermal-hydraulic drift**, and select **Start scenario**. The backend continues if the page closes.
 
 The credential-free recorded run demonstrates the default resistant-cooling path:
 
@@ -22,7 +22,8 @@ healthy telemetry
 → correlated drift
 → incident created without a prompt
 → Process Investigator delegated
-→ Recovery Planner compares options
+→ verified historical memory retrieved before investigation
+→ Recovery Planner returns a structured option selection
 → deterministic policy authorizes throughput -8%
 → Verification Agent rejects recovery
 → Coordinator replans
@@ -31,6 +32,8 @@ healthy telemetry
 → work order
 → verified memory promotion
 ```
+
+Planner selection is no longer inferred from option order. The agent returns a strict `selectedOptionId` with evidence references; invalid or repeated selections fail closed without simulator mutation. Planning forecasts expose direction, disruption and uncertainty, never hidden future telemetry.
 
 The factory map visualizes the same state: healthy material flow moves between machines, degraded flow slows and turns amber, a failed M-04 interrupts adjacent connectors, and verified load transfer restores or reroutes the animation. Motion is disabled when the operating system requests reduced motion.
 
@@ -47,6 +50,8 @@ High-risk shutdown is a genuine stop point: the backend persists a proposed acti
 Recorded mode uses deterministic local adapters and a telemetry-driven heuristic investigator/planner, and labels itself accordingly. It proves causal simulator, policy, verification, approval and state-machine behavior; it does not prove Gemini judgment. It does not claim Agent Runtime, Agent Registry, Memory Bank, Agent Identity, Agent Gateway, Model Armor or managed Agent Observability execution.
 
 The hosted application runs on public/private Cloud Run services with Firestore durable state and Cloud Tasks scheduling. The real four-role Google ADK fleet is deployed through Vertex `AdkApp` to Agent Runtime in `shadow-moc-hackathon` / `europe-west1`, invokes GA Gemini 3.5 Flash-Lite, uses a dedicated Agent Identity, appears honestly as one fleet in Agent Registry, and emits managed Runtime logs and traces. The Runtime is bound to separate persistent Agent-to-Anywhere and Client-to-Agent Gateways. The egress Gateway enforces IAP authorization against individually registered private Operations and required Google API endpoints; an unregistered endpoint is denied. The ingress Gateway applies the regional fail-closed Model Armor template to ADK `streamQuery` requests. Response screening is deliberately excluded because ADK streams internal transport frames alongside model output. A live safe request returned HTTP 200, a poisoned maintenance prompt was blocked with HTTP 403 before agent execution, and the hosted 10+2 matrix passed with p95 71.7 seconds.
+
+The deployed Planner returns a strict structured option selection after one governed batch read of bounded qualitative forecasts. Deterministic code validates that selection and separately authorizes execution. The deployed Memory Bank flow retrieves verified history before investigation and later promotes only independently verified recovery. A seed/following-run proof retrieved and cited managed memory, and the updated hosted 10+2 matrix passed 12/12 with p95 71.687 seconds.
 
 Automatic actions affect the synthetic digital twin only. ShiftGuard does not certify equipment, predict accidents or directly control industrial machinery.
 

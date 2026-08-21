@@ -42,7 +42,18 @@ npm test
 npm run build
 npm run verify
 npm run test:e2e
+npm audit --omit=dev
 ```
+
+The production audit currently has no critical/high findings. Eight upstream transitive findings remain (seven moderate, one low). Do not run `npm audit fix --force`; npm currently proposes an unsafe Spanner downgrade.
+
+Focused autonomy checks while iterating on Planner and memory behavior:
+
+```bash
+npx vitest run tests/unit/shiftguard-policy.test.ts tests/integration/shiftguard-flow.test.ts
+```
+
+These commands prove the local contracts, fail-closed selection, deterministic policy boundary and recorded memory lifecycle. They do not prove live Agent Runtime structured output or Google Memory Bank retrieval; that requires an approved redeploy, one hosted seed run and a following hosted retrieval run.
 
 If the system shell is still on Node 20, use the bundled workspace runtime for release verification:
 
@@ -50,7 +61,15 @@ If the system shell is still on Node 20, use the bundled workspace runtime for r
 PATH="/Users/milanrabrenovic/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" npm run verify
 ```
 
-`npm run test:e2e` builds and starts an isolated recorded server on port `3100`, then verifies three Chrome journeys: failed-first-action/recovery, flow-restriction partial stabilization/replanning, and pump-leakage human approval. It does not reuse the development server on port `3000`.
+`npm run test:e2e` builds and starts an isolated recorded server on port `3100`, then verifies four Chrome journeys: failed-first-action/recovery, flow-restriction partial stabilization/replanning, pump-leakage human approval, and conflicting-sensor safe abstention. It does not reuse the development server on port `3000`.
+
+With the recorded server already running on port `3000`, capture the structural UI review states at a real `1440×900` CSS viewport:
+
+```bash
+npm run screenshots:ui
+```
+
+The command writes Idle, failed-first-intervention and recovered PNGs to `docs/screenshots/` and reports any visible text below 12px. Set `SHIFTGUARD_SCREENSHOT_URL` only when intentionally targeting another local URL.
 
 ## API smoke test
 
@@ -132,6 +151,19 @@ This is separate from the legacy Terraform and never references `shadow-moc-free
 
 ## Hosted live deployment
 
+Build only the private Operations image when an approved Operations-only change must not rebuild or publish the public API image:
+
+```bash
+gcloud builds submit \
+  --project shadow-moc-hackathon \
+  --region europe-west1 \
+  --config cloudbuild.operations.yaml \
+  --substitutions _IMAGE=europe-west1-docker.pkg.dev/shadow-moc-hackathon/shiftguard/operations:<approved-tag> \
+  .
+```
+
+Deploying that image still requires explicit approval. The reusable build configuration does not modify Cloud Run, IAM, Runtime, Gateway or Model Armor by itself.
+
 Current resources:
 
 ```text
@@ -151,16 +183,25 @@ curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/readyz
 curl -fsS https://shiftguard-api-gv4pc65ieq-ew.a.run.app/api/v1/public/status
 ```
 
-Runtime, dual Gateway binding, Memory Bank, a governed tool-level Cloud Trace, enforced egress IAP and live ingress Model Armor request-only screening have passed verification. Safe ADK traffic returns HTTP 200 and poisoned input returns a real Model Armor HTTP 403 verdict. The uninterrupted 10+2 hosted matrix passed 12/12 with p95 71.7 seconds on 2026-08-18.
+Runtime, dual Gateway binding, Memory Bank, a governed tool-level Cloud Trace, enforced egress IAP and live ingress Model Armor request-only screening have passed verification. Safe ADK traffic returns HTTP 200 and poisoned input returns a real Model Armor HTTP 403 verdict. The updated structured-Planner/Memory release passed its uninterrupted 10+2 hosted matrix with p95 71.687 seconds on 2026-08-20.
 
 Run the sequential hosted release matrix (10 resistant-cooling hero runs, sensor-conflict abstention and responsive valve recovery):
 
 ```bash
-PATH="/Users/milanrabrenovic/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH" \
-  npm run test:hosted-reliability
+npm run test:hosted-reliability
 ```
 
 The command checks live mode, the four-minute limit, all four managed specialists, failed-first/recovered-second verification, idempotency, work-order and verified-memory promotion, abstention without mutation, a one-attempt alternate recovery and forbidden runtime metadata leakage. It runs sequentially with a 30-second quota cooldown between runs and may take 30–45 minutes. Override only for controlled diagnostics with `SHIFTGUARD_RELIABILITY_COOLDOWN_MS`.
+
+Prove verified-memory promotion followed by exact-scope Google Memory Bank retrieval and Planner citation:
+
+```bash
+npm run test:hosted-memory-proof
+```
+
+The first hosted hero run promotes only after deterministic recovery verification. The second run must retrieve a `MEMORY_BANK` record before Investigator execution and cite it in a validated Planner decision.
+
+Keep the Node executable and installed native dependencies on the same macOS architecture. On this machine `node_modules` is currently x64, so the hosted TypeScript launchers use the system x64 Node. Production containers build and run on pinned Node 24.
 
 Live poisoned-document probe (requires ADC and Node 24 on `PATH`):
 

@@ -37,7 +37,7 @@ const commonErrors = (run: ScenarioRun, durationMs: number): string[] => {
   const errors: string[] = [];
   if (run.mode !== "LIVE") errors.push(`Expected LIVE mode, received ${run.mode}.`);
   if (durationMs > 240_000) errors.push(`Duration ${(durationMs / 1_000).toFixed(1)}s exceeds the four-minute gate.`);
-  const runtimeText = JSON.stringify({executions: run.executions, audit: run.audit});
+  const runtimeText = JSON.stringify({executions: run.executions, audit: run.audit, plannerDecisions: run.incident?.plannerDecisions, retrievedMemories: run.retrievedMemories});
   for (const forbidden of [run.controls.scenario, "expectedOutcome", "expectedFinding", "expectedSeverity", "expectedPolicyRule"]) {
     if (runtimeText.includes(forbidden)) errors.push(`Runtime text leaked forbidden marker ${forbidden}.`);
   }
@@ -52,9 +52,16 @@ const heroErrors = (run: ScenarioRun, durationMs: number): string[] => {
   const verificationResults = run.incident?.verifications.map((item) => item.result) ?? [];
   if (verificationResults.join(",") !== "FAILED,RECOVERED") errors.push(`Verification sequence was ${verificationResults.join(",") || "empty"}.`);
   if (run.incident?.actions.length !== 2 || run.incident.actions.some((item) => item.status !== "EXECUTED")) errors.push("Expected exactly two executed actions.");
+  if (run.incident?.plannerDecisions.length !== 2) errors.push(`Expected two persisted Planner decisions, received ${run.incident?.plannerDecisions.length ?? 0}.`);
+  for (const [index, action] of (run.incident?.actions ?? []).entries()) {
+    const decision = run.incident?.plannerDecisions[index];
+    if (decision?.validation !== "VALID" || decision.recommendation.selectedOptionId !== action.optionId) errors.push(`Action ${index + 1} does not match a validated Planner decision.`);
+  }
+  if (run.incident?.actions.map((item) => item.optionId).join(",") !== "option-throughput,option-shift") errors.push("Hero did not preserve conservative-first Planner selection followed by evidence-driven replanning.");
   if (new Set(run.incident?.actions.map((item) => item.idempotencyKey)).size !== 2) errors.push("Action idempotency keys are not unique.");
   if (run.workOrders.length !== 1) errors.push(`Expected one work order, received ${run.workOrders.length}.`);
   if (run.memories.length !== 1) errors.push(`Expected one verified memory, received ${run.memories.length}.`);
+  if (!run.retrievedMemories.some((memory) => memory.source === "MEMORY_BANK")) errors.push("Hero did not retrieve managed verified memory before investigation.");
   for (const agent of ["incident_coordinator", "process_investigator", "recovery_planner", "verification_agent"] as const) {
     if (!run.executions.some((item) => item.agent === agent && item.status === "COMPLETED" && item.executor === "AGENT_RUNTIME")) errors.push(`${agent} did not complete through Agent Runtime.`);
   }

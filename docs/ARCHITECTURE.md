@@ -6,8 +6,11 @@
 synthetic telemetry
 → deterministic correlated-drift detector
 → durable incident
+→ verified-memory retrieval from machine/process/signal context
 → ADK Coordinator delegates judgment work
-→ specialists return structured evidence/plans
+→ Investigator receives current evidence plus historical verified memory
+→ deterministic code generates eligible recovery options
+→ Planner returns one structured option selection
 → deterministic gateway validates identity/state/envelope/risk/idempotency
 → digital-twin mutation
 → independent telemetry verification
@@ -15,7 +18,7 @@ synthetic telemetry
 → verified memory promotion
 ```
 
-Gemini cannot authorize actions, mutate state, mark recovery, close incidents or write trusted memory directly.
+Gemini can diagnose and choose among the current bounded options. It cannot authorize actions, mutate state, mark recovery, close incidents or write trusted memory directly. An invalid or malformed Planner recommendation fails closed, creates no fallback action and escalates the incident for human review.
 
 ## Deployment topology
 
@@ -33,13 +36,21 @@ Recorded mode uses `InMemoryScenarioRepository`, the same deterministic simulato
 
 Live mode must use the Python ADK fleet and managed services without a recorded fallback. Missing configuration fails closed.
 
+The obsolete Shadow MOC Node ADK live adapter is retired and fails explicitly if invoked. Its `@google/adk` dependency is not shipped. ShiftGuard's real agent path is the governed Python ADK Agent Runtime described below; this cleanup does not change the live fleet topology.
+
 ## Command-center projection
 
-The React command center is a read model over persisted scenario state and SSE updates; it never advances the workflow itself. The Incident Lab only selects raw simulator disturbances and timing before a run starts. Factory health, M-04 status, telemetry charts, agent progress, policy results, verification history, work orders and trusted memory are all derived from the returned run state. Closing the drawer or browser therefore cannot change the incident outcome.
+The React command center is a read model over persisted scenario state and SSE updates; it never advances the workflow itself. **Run demo scenario** only selects raw simulator disturbances and timing before a run starts. Monitored-process health, M-04 status, telemetry charts, agent progress, policy results, verification history, work orders and trusted memory are all derived from the returned run state. Closing the drawer or browser therefore cannot change the incident outcome.
+
+The stable command-center shell projects the lifecycle into five macro stages—Detected, Investigating, Planning, Acting and Verifying—while retaining detailed events such as Memory retrieved, Recovery not verified and Replanning. Planner recommendation, deterministic policy authorization and persisted tool execution are rendered as three distinct responsibilities. Inactive areas collapse to compact standby states instead of being removed, which preserves layout geometry across SSE updates.
+
+Contradictory sensor evidence has a separate **Safe abstention** projection. The UI keeps factory flow healthy, replaces the unreliable threshold projection with a sensor cross-check, places supporting and contradicting evidence beside the incident, and records `Conflicting evidence → Production action withheld → Calibration work order created`. Planner, policy authorization and production tools remain uninvoked because no process mutation is justified. This is a presentation of existing persisted evidence and actions, not a separate frontend outcome engine.
 
 Factory-flow animation is also a projection of persisted state. Healthy and verified states animate transform-only connector particles; warning states slow and recolor them; an active incident stops the two connectors adjacent to M-04; verified load transfer highlights the rerouted Line A flow. Connector geometry remains mounted across telemetry updates to prevent graph blinking, and `prefers-reduced-motion` disables motion without hiding state.
 
-Preset controls cover cooling degradation, sensor conflict, flow restriction, pump leakage and valve lag. The custom composer combines bounded cooling loss, flow restriction, pump leakage, valve delay, load increase and temperature-sensor bias with separate process and sensor onset steps. Those values generate telemetry; deterministic assessment then classifies the measured pattern. Scenario identifiers are never exposed as evidence, hypotheses or expected outcomes. A run below the detector envelope produces no incident and no action.
+The scenario drawer is a modal dialog with keyboard focus trapping, Escape dismissal and opener-focus restoration. Screen-reader announcements are limited to meaningful response-stage changes; telemetry ticks are intentionally silent. At 1280×720 the page scrolls vertically without page-level horizontal overflow, while mobile factory lanes keep readable machine cards through local horizontal scrolling.
+
+Preset controls use symptom-level names—thermal-hydraulic drift, conflicting temperature readings, pressure-flow disturbance, pressure loss with rising vibration and delayed hydraulic response—rather than displaying the hidden physical diagnosis. The custom composer combines bounded cooling loss, flow restriction, pump leakage, valve delay, load increase and temperature-sensor bias with separate process and sensor onset steps. The low-impact response-reserve control is collapsed under Advanced controls and described only as physical simulator capacity, never as an expected success or failure. Those values generate telemetry; deterministic assessment then classifies the measured pattern. Scenario identifiers are never exposed as evidence, hypotheses or expected outcomes. A run below the detector envelope produces no incident and no action.
 
 The digital twin maintains a separate physical ground truth derived from those raw numeric disturbances. Action effectiveness is evaluated against that ground truth, not against the Investigator's selected hypothesis. Therefore a wrong plan can change telemetry without curing the real disturbance; the Verifier will observe failure or partial stabilization and force replanning/escalation.
 
@@ -61,14 +72,14 @@ The deployed solution uses a dedicated `shiftguard-agent-invoker` service accoun
 
 - **Coordinator:** routing, retries, two-attempt bound and escalation; no simulator mutation.
 - **Investigator:** telemetry/history/document/memory reads; no action request tool.
-- **Planner:** read-only intervention simulation through the `recovery_planner_reader` identity; cannot request or execute mutation through Agent Runtime.
+- **Planner:** makes one governed batch read through the `recovery_planner_reader` identity to obtain qualitative bounded forecasts for every currently eligible persisted option, then ranks them and returns one structured selection. The single batch read avoids repeated managed tool round-trips without moving selection into code. Forecasts never expose exact future telemetry, hidden disturbance controls or the eventual verification result. The Planner cannot request or execute mutation through Agent Runtime.
 - **Verifier:** post-action evidence and recovery-envelope reads; cannot resolve the incident.
 
 The intended Python deployment is one fleet/orchestrator with internal sub-agents. The Phase 0 no-tools probe automatically produced one real Agent Registry record linked to its Runtime resource, confirming that the honest production representation should be one deployed fleet record unless specialists later expose genuine independent endpoints. Local manifest data is explicitly not Registry data.
 
 ## State and safety
 
-Incident stages are deterministic. Actions require a permitted caller, current incident version, allowed state, known parameter, bounded amount and unique idempotency key. High-risk shutdown requires human approval.
+Incident stages are deterministic. Actions require a permitted caller, current incident version, allowed state, known parameter, bounded amount and unique idempotency key. High-risk shutdown requires human approval. Human-readable incident numbers may repeat across process restarts, so approval and rejection resolve persisted state by the pair of display incident ID and globally unique action UUID; they never use an arbitrary first incident-number match.
 
 The hero scenario is not answer-tagged. A selected preset or custom disturbance affects raw simulator conditions; downstream detection, hypothesis selection and policy operate on resulting telemetry only.
 
@@ -80,7 +91,9 @@ Measured condition-to-healthy ratios calibrate the synthetic healthy/reduced/sev
 
 ## Persistent memory
 
-Recorded mode stores a clearly labelled local verified-memory record. Live mode has a separate `AgentPlatformMemoryBank` sink. It checks that the incident is in `RECOVERED` and contains a deterministic `RECOVERED` verification before issuing `GenerateMemories`; only after Google accepts that operation does the state machine advance to `RESOLVED` and expose the local verified-memory projection. Raw sensor streams, partial improvements, escalations and unverified hypotheses are excluded to reduce memory poisoning risk.
+Recorded mode uses a clearly labelled local `VerifiedMemoryStore`. Live mode uses `AgentPlatformMemoryBank` for both retrieval and promotion. Before Investigator execution, deterministic code builds a query from factory, machine, process area and abnormal signal names/directions—never a diagnosed cause or scenario label—and searches up to three memories inside the exact `factory_id`, `machine_id`, `memory_class=verified_incident_v1` scope. Retrieved memory is persisted as historical evidence and cannot authorize or verify an action.
+
+Promotion checks that the incident is in `RECOVERED` and contains a deterministic `RECOVERED` verification before issuing `GenerateMemories`. Only after Google accepts that operation does the state machine advance to `RESOLVED` and expose the verified-memory projection. Raw sensor streams, partial improvements, escalations and unverified hypotheses are excluded to reduce memory poisoning risk.
 
 ## Fleet compliance
 

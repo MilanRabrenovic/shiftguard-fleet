@@ -2,7 +2,6 @@ import {Storage} from "@google-cloud/storage";
 import {PubSub, type Topic} from "@google-cloud/pubsub";
 import {Spanner} from "@google-cloud/spanner";
 import {ModelArmorClient} from "@google-cloud/modelarmor";
-import {randomUUID} from "node:crypto";
 
 export * from "./shiftguard.js";
 import type {
@@ -813,27 +812,12 @@ ${guarded.text ? `RAW TEXT:\n${guarded.text}` : "The source artifact is attached
   }
 
   private async runAdk(model: string, prompt: string, artifact?: Artifact): Promise<string> {
-    // ADK's TypeScript runner surface evolves quickly. Dynamic access keeps the Cloud adapter
-    // aligned with the installed ADK version while preserving an explicit no-fallback live path.
-    const adk = await import("@google/adk") as Record<string, any>;
-    const specialist = new adk.LlmAgent({name: "shadow_moc_investigator", model, instruction: "Use only provided evidence. Never decide safety state."});
-    const agent = new adk.SequentialAgent({name: "shadow_moc_pipeline", subAgents: [specialist]});
-    const sessionService = new adk.InMemorySessionService();
-    const appName = "shadow_moc";
-    const userId = "worker";
-    const sessionId = `run-${randomUUID()}`;
-    await sessionService.createSession({appName, userId, sessionId});
-    const runner = new adk.Runner({agent, appName, sessionService});
-    let output = "";
-    const parts: Array<Record<string, unknown>> = [{text: prompt}];
-    if (artifact && artifact.contentKind !== "TEXT" && artifact.uri.startsWith("gs://")) {
-      parts.push({fileData: {fileUri: artifact.uri, mimeType: artifact.mimeType}});
-    }
-    for await (const event of runner.runAsync({userId, sessionId, newMessage: {role: "user", parts}})) {
-      if (event?.content?.parts) output += event.content.parts.map((part: {text?: string}) => part.text ?? "").join("");
-    }
-    if (!output) throw new Error("ADK returned no model content.");
-    return output;
+    void model;
+    void prompt;
+    void artifact;
+    throw new Error(
+      "The legacy Shadow MOC Node ADK adapter is retired. ShiftGuard live execution uses the governed Python ADK Agent Runtime; recorded mode is not used as a fallback."
+    );
   }
 
   private invalidExtraction(input: {event: RawEventEnvelope; artifact: Artifact}, reason: string): ModelExtractionResult {

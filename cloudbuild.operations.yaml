@@ -1,0 +1,9 @@
+substitutions:
+  _IMAGE: ""
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "--file", "Dockerfile.operations", "--tag", "${_IMAGE}", "."]
+
+images:
+  - "${_IMAGE}"

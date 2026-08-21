@@ -1,9 +1,9 @@
 import {describe, expect, it} from "vitest";
-import {applyDigitalTwinAction, calculateProcessDeviation, evaluateActionPolicy, RECOVERY_TARGET, recoveryOptionsFor, shouldCreateIncident, UCI_HYDRAULIC_CALIBRATION, verifyRecoveryWindow} from "@shadow-moc/domain";
+import {applyDigitalTwinAction, buildInitialMemoryQuery, calculateProcessDeviation, evaluateActionPolicy, forecastIntervention, RECOVERY_TARGET, recoveryOptionsFor, shouldCreateIncident, UCI_HYDRAULIC_CALIBRATION, verifyRecoveryWindow} from "@shadow-moc/domain";
 import {scenarioControlSchema} from "@shadow-moc/contracts";
 import type {Incident, RecoveryOption, TelemetrySample} from "@shadow-moc/contracts";
 
-const incident = (stage: Incident["stage"] = "POLICY_CHECK"): Incident => ({id: "INC-104", machineId: "M-04", stage, detectedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), version: 4, processDeviationIndex: 70, correlatedDeviations: 3, projectedThresholdMinutes: 34, summary: "test", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], actions: [], verifications: [], assignedAgents: []});
+const incident = (stage: Incident["stage"] = "POLICY_CHECK"): Incident => ({id: "INC-104", machineId: "M-04", stage, detectedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), version: 4, processDeviationIndex: 70, correlatedDeviations: 3, projectedThresholdMinutes: 34, summary: "test", recoveryAttempts: 0, evidence: [], hypotheses: [], options: [], plannerDecisions: [], actions: [], verifications: [], assignedAgents: []});
 const option = (overrides: Partial<RecoveryOption> = {}): RecoveryOption => ({id: "option", label: "Reduce throughput", action: "REDUCE_THROUGHPUT", amount: 8, risk: "LOW", expectedResponse: "test", policy: "ALLOWED", ...overrides});
 
 describe("ShiftGuard deterministic boundaries", () => {
@@ -31,6 +31,21 @@ describe("ShiftGuard deterministic boundaries", () => {
   it("requires approval for high-risk shutdown", () => {
     const shutdown = option({action: "CONTROLLED_SHUTDOWN", risk: "HIGH", amount: undefined, policy: "REQUIRES_APPROVAL"});
     expect(evaluateActionPolicy({agent: "recovery_planner", incident: incident(), option: shutdown, idempotencyKey: "shutdown", existingKeys: new Set(), expectedVersion: 4})).toMatchObject({allowed: false, decision: "REQUIRES_APPROVAL"});
+  });
+
+  it("exposes only a bounded uncertain forecast to the Planner", () => {
+    const forecast = forecastIntervention(option());
+    expect(forecast).toMatchObject({optionId: "option", operationalDisruption: "LOW", reversible: true, expectedResponse: "MODERATE", uncertainty: "MEDIUM"});
+    const serialized = JSON.stringify(forecast);
+    for (const forbidden of ["coolantPressure", "outletTemperature", "firstResponse", "scenario", "will fail", "will recover", "expectedOutcome"]) expect(serialized).not.toContain(forbidden);
+  });
+
+  it("builds the initial memory query from machine context and signals, not diagnosis", () => {
+    const query = buildInitialMemoryQuery({timestamp: new Date().toISOString(), coolantPressure: 91, outletTemperature: 84, secondaryTemperature: 83, vibration: 2.7, coolantFlow: 8.1, pumpLeakageIndex: 0.4, valveResponseLagMs: 300, lineAThroughput: 72, lineBThroughput: 105});
+    expect(query.signalFacts).toContain("coolant pressure declining");
+    expect(query.query).toContain("M-04 hydraulic press");
+    expect(query.query).not.toContain("Cooling-loop degradation");
+    expect(query.query).not.toContain("diagnosed");
   });
 
   it("blocks autonomous actions after two recovery attempts", () => {

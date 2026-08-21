@@ -8,7 +8,7 @@ This script is an implementation contract. Rehearse every milestone against the 
 
 Show healthy telemetry and no chat prompt.
 
-Open **Demo Controls**, keep Cooling degradation / Nominal / Resistant / 4×, then start once. The drawer closes and the backend-owned run continues without further UI input.
+Open **Run demo scenario**, keep Thermal-hydraulic drift / Nominal / 4×, then select **Start scenario** once. The advanced physical-response control remains collapsed. The drawer closes and the backend-owned run continues without further UI input.
 
 ## 0:20–0:40 — Drift and deterministic detection
 
@@ -20,11 +20,11 @@ Briefly point to the measured-reference strip and shaded chart bands: UCI hydrau
 
 ## 0:40–1:20 — Delegated investigation
 
-Show Coordinator selecting Process Investigator, evidence for/against hypotheses, machine history and previous verified memory.
+Show Google Memory Bank retrieval occurring before the Process Investigator. Point to the concrete matched facts—not a fake similarity score—then show the Investigator using that history as evidence for/against hypotheses.
 
 ## 1:20–1:50 — Planning and policy
 
-Show three options. The deterministic gateway allows the low-risk throughput action and marks shutdown as approval-required.
+Show the eligible options and qualitative forecasts. Gemini Planner genuinely selects the low-impact reversible throughput reduction and cites current evidence/memory. Then show deterministic validation and policy authorization as separate steps. The forecast never reveals whether the action will succeed.
 
 ## 1:50–2:15 — Failed intervention
 
@@ -32,7 +32,7 @@ Show throughput -8%, continued temperature rise and the Verification Agent rejec
 
 ## 2:15–2:55 — Replan and recover
 
-Coordinator replans. Shift 18% load to Line A. Show subsequent telemetry respond, independent recovery verification, work order and verified-memory promotion.
+Coordinator replans with the measured failed verification as new evidence. The failed option is excluded; Gemini Planner selects the 18% load transfer. Show policy authorization, subsequent telemetry response, independent recovery verification, work order and verified-memory promotion.
 
 Point to Line A accelerating in teal and Line B returning to verified green flow; the visual state is derived from the same persisted action and recovery state.
 
