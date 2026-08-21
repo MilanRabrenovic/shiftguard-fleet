@@ -6,6 +6,9 @@ ShiftGuard is an autonomous factory incident-response fleet for a synthetic digi
 
 ## Fastest demo
 
+- Hosted live demo: <https://shiftguard-api-gv4pc65ieq-ew.a.run.app/>
+- Public source: <https://github.com/MilanRabrenovic/shiftguard-fleet>
+
 Prerequisites: Node 24.13+ and npm 11.8+.
 
 ```bash
