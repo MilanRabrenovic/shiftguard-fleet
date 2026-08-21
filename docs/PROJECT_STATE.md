@@ -1,7 +1,7 @@
 # ShiftGuard Fleet — Project State
 
 **Last updated:** 2026-08-21
-**Current phase:** Demo-ready feature freeze. The managed autonomy stack has passed the hosted release gates, and the final demo-integrity clarity pass is deployed on public Web/API revision `shiftguard-api-00014-lnz`. Remaining work is demo rehearsal, submission packaging and the scheduled post-v3 Model Armor revalidation.
+**Current phase:** Demo-ready feature freeze. The managed autonomy stack has passed the hosted release gates, and the final scenario-drawer spacing pass is deployed on public Web/API revision `shiftguard-api-00015-5f9`. Remaining work is demo rehearsal, submission packaging and the scheduled post-v3 Model Armor revalidation.
 
 ## What works
 
@@ -54,7 +54,7 @@
 - Final Planner/Memory hosted matrix passed 12/12. Hero run IDs: `1f0gsqC8TxeEqGxHfWBb`, `AJ1qx0bnt2F7moghWWif`, `66rqxIVfNDn5FU0NbgO8`, `nmlTRPjLdxQNXG7sxqE1`, `wFFkHJeHpMDxFTWwaAqE`, `oDSn3lsvWyw7vDchlTBw`, `aMEyrn4uDSiKO8IF169x`, `vC0CGFQn1uSKjADBCIMW`, `tLnzHOtiswtCB2eQeMuD`, `DsCGViVb9Cy5hFx63NKy`; controls: `GZDC8EfFKRS7RBb6feNB`, `B4VIeDU1s3HpDOCuDeEm`. p95 was 71,687 ms.
 - Hosted memory proof seeded run `Y2aLPC0dnuDhSYhEIhQy`, then run `rhS9fCSctArKdKKpZtNf` retrieved Google Memory Bank record `8019077500707536896` before Investigator execution and cited it in Planner decisions. Matched facts were same M-04 press, declining coolant pressure and increasing outlet temperature.
 - Final ingress proof returned safe HTTP 200 on Gemini 3.5 Flash-Lite (trace `7745cef2ac050677eb5931987c19f10b`) and poisoned HTTP 403 / Model Armor block (trace `fe493c64636b8c9db27e13fec6e053b8`).
-- Current deployed revisions are Web/API `shiftguard-api-00014-lnz`, Operations `shiftguard-operations-00015-l9n`, and the unchanged Agent Runtime resource `reasoningEngines/1012527063879385088`. Web/API uses image `ui-demo-integrity-20260821-1`; Operations uses `approval-fix-20260820-1`.
+- Current deployed revisions are Web/API `shiftguard-api-00015-5f9`, Operations `shiftguard-operations-00015-l9n`, and the unchanged Agent Runtime resource `reasoningEngines/1012527063879385088`. Web/API uses image `ui-drawer-spacing-20260821-1`; Operations uses `approval-fix-20260820-1`.
 - Post-security-redeploy live canary `WthsJt7ugU8616j6oRWW` completed in 50.346 s: all four managed specialists completed, the Planner selected `option-valve-reset`, deterministic policy authorized it, verification returned `RECOVERED`, and one work order plus one verified memory were created.
 
 ## Verification record
@@ -112,6 +112,7 @@ Technical fallbacks do not count as Fortified Enterprise Fleet compliance. The l
 
 ## Handoff log
 
+- **2026-08-21 — Scenario drawer spacing Web/API deploy:** Cloud Build `b06fd57f-de24-4762-bf60-3e73a175c345` built and pushed `ui-drawer-spacing-20260821-1` at digest `sha256:86bc76d73551a6deb797f45026c541999f6e823531b30605bc58b9dcf1e98b7d`. Public revision `shiftguard-api-00015-5f9` serves 100% traffic. Live readiness reports `mode=live`, public status reports every required managed service connected, and the published CSS contains the new 520px drawer layout. Operations, Agent Runtime, IAM, Gateways and Model Armor were unchanged.
 - **2026-08-21 — Scenario drawer spacing pass:** Increased the drawer's desktop width, inner gutters, section spacing, control heights and mobile padding while preserving the existing controls and simulator behavior. Typecheck and production build pass; local 1440×900 and 390×844 visual checks show readable spacing, no horizontal overflow and no browser-console errors. No backend, autonomy or cloud behavior changed.
 - **2026-08-21 — Submission architecture diagram:** Added a deterministic 1800×1125 architecture diagram and reproducible renderer under `docs/submission` / `scripts/render-submission-architecture.mjs`. It documents the browser-independent loop, private deterministic Operations boundary, real four-role ADK Agent Runtime fleet, dual Gateway, Gemini 3.5 Flash-Lite, Identity, Registry, Model Armor, Memory Bank and Observability. No application or cloud behavior changed.
 - **2026-08-21 — Devpost 3:2 thumbnail:** Recomposed the ShiftGuard key art as an exact 1536×1024 Devpost thumbnail with all title, workflow and factory elements inside safe margins. Preserved the earlier 16:9 version as `docs/gallery/shiftguard-devpost-thumbnail-16x9-original.png`; no application or cloud behavior changed.
