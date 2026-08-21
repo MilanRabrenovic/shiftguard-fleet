@@ -18,7 +18,7 @@ The implementation matches the reference's command-center hierarchy: persistent 
 
 - Factory topology: both production lines and all five machines remain visible at desktop and mobile widths; M-04 is driven by live scenario state.
 - Incident result: measured before/current values and both verification attempts remain visible after recovery.
-- Response trace: agent, policy, action, telemetry, verification, work-order, and memory events are distinguishable.
+- Response trace: agent, policy, action, telemetry, verification, work-order, and memory proof are distinguishable.
 - Demo Controls: scenario, drift, first-response behavior, and speed controls are keyboard-accessible and start the real backend workflow.
 - Responsive checks: no document-level horizontal overflow at 1280 × 800 or 390 × 844.
 
@@ -34,4 +34,31 @@ The implementation matches the reference's command-center hierarchy: persistent 
 - P3: the production JavaScript bundle is larger than Vite's default warning threshold; code splitting can be added after the hackathon-critical flow freezes.
 - P3: secondary rail destinations are intentionally visual-only; the core command-center journey and Demo Controls are functional.
 
-Final result: passed
+## Scenario drawer spacing — 2026-08-21
+
+Date: 2026-08-21
+
+## Scope
+
+Refined the existing **Inject operating conditions** drawer without changing its controls, scenario behavior, or backend contracts.
+
+## Visual verification
+
+- Source reference: user-provided drawer screenshot.
+- 1440×900: passed. Drawer has wider inner gutters, clearer section rhythm, 50px controls, and a visible primary action without clipping.
+- 390×844: passed. Drawer remains full-width, has no horizontal overflow, and keeps readable spacing with vertical scrolling.
+- Browser console: passed with no errors.
+
+## Functional verification
+
+- `npm run typecheck`: passed.
+- `npm run build`: passed. Existing Vite chunk-size warning remains non-blocking.
+- No application behavior, autonomy logic, or cloud resources changed.
+
+## Findings
+
+- P0: none.
+- P1: none.
+- P2: none.
+
+Final result: **passed**.
