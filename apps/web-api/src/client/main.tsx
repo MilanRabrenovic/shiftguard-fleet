@@ -956,7 +956,13 @@ function App() {
                     </em>
                   </div>
                   <div>
-                    <span>{safeAbstention ? "SENSOR CROSS-CHECK" : "THRESHOLD PROJECTION"}</span>
+                    <span>
+                      {safeAbstention
+                        ? "SENSOR CROSS-CHECK"
+                        : isResolved
+                          ? "ORIGINAL THRESHOLD PROJECTION"
+                          : "THRESHOLD PROJECTION"}
+                    </span>
                     <strong>
                       {safeAbstention
                         ? `${supportingEvidenceCount} vs ${contradictingEvidenceCount}`
@@ -967,7 +973,9 @@ function App() {
                     <small>
                       {safeAbstention
                         ? "supporting vs contradicting signals"
-                        : "simulated operating time"}
+                        : isResolved
+                          ? "before recovery · simulated time"
+                          : "simulated operating time"}
                     </small>
                   </div>
                 </div>
