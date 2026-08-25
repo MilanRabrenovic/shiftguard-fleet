@@ -54,6 +54,14 @@ deployment_config = {
     "env_vars": {
         "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
         "GOOGLE_CLOUD_LOCATION": "global",
+        # Agent Gateway provides a workload certificate, which makes Google
+        # client libraries' default `auto` mode select mTLS endpoints. Agent
+        # Runtime's startup telemetry probe does not require client-certificate
+        # authentication and intermittently failed its TLS handshake against
+        # telemetry.mtls.googleapis.com. Keep TLS verification enabled while
+        # forcing the standard Google API endpoints.
+        "GOOGLE_API_USE_CLIENT_CERTIFICATE": "false",
+        "GOOGLE_API_USE_MTLS_ENDPOINT": "never",
         "SHIFTGUARD_GEMINI_MODEL": os.environ.get("SHIFTGUARD_GEMINI_MODEL", "gemini-3.5-flash-lite"),
         "SHIFTGUARD_GEMINI_FAST_MODEL": os.environ.get("SHIFTGUARD_GEMINI_FAST_MODEL", "gemini-3.5-flash-lite"),
         "SHIFTGUARD_TOOL_GATEWAY_URL": TOOL_GATEWAY_URL,

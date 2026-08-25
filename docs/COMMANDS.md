@@ -252,6 +252,13 @@ The existing `npm run bootstrap:gcp` and `infra/terraform` source belong to the 
 
 ## Phase 0 managed Agent Runtime probe
 
+The deployed Runtime must set both variables below. Agent Gateway exposes a workload certificate; without these explicit settings, Google client libraries can auto-select `telemetry.mtls.googleapis.com` during cold start. ShiftGuard uses the standard verified endpoint and keeps managed telemetry enabled.
+
+```text
+GOOGLE_API_USE_CLIENT_CERTIFICATE=false
+GOOGLE_API_USE_MTLS_ENDPOINT=never
+```
+
 The local Homebrew link may not expose `gcloud` on `PATH`; the installed executable is currently:
 
 ```bash

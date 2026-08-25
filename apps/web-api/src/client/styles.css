@@ -45,6 +45,10 @@ html{scroll-behavior:smooth}
 @media(max-width:1100px) and (min-width:769px){.metricGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.metricGrid>.metricCard:last-child{grid-column:1/-1}.bottomGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.decisionGrid{display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}.decisionCard{flex:0 0 min(520px,82vw);scroll-snap-align:start}}
 @media(max-width:768px){html{scroll-behavior:auto}.panelHead{align-items:flex-start}.panelHead em{flex:0 0 auto}.journeyBody{padding:12px}.macroJourney{gap:11px}.journeyEvents{align-items:stretch}.journeyEvent{display:flex;align-items:center}.decisionGrid{display:grid;overflow:visible}.decisionCard{min-width:0}.demoDrawer{padding:16px}.drawerIntro{margin-block:14px}.calibrationProof{padding:12px}.metricHeader strong{font-size:28px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.journeyEvent,.drawerBackdrop,.demoDrawer{animation:none!important}.macroJourney li.active,.demoButton:hover:not(:disabled),.healthyState button:hover,.startScenario:hover:not(:disabled){transform:none!important}}
+.failureCallout small{font-size:12px;color:#b3c2c5}
+.compactStandby.failed,.compactStandby.failed span{color:var(--red)}
+.agentCard.failed{border-color:#8b4449;background:#28161a}
+.agentCard.failed>em{color:var(--red)}
 
 /* Sensor-conflict clarity. Abstention is safe behavior, not a failed recovery. */
 .incidentSignal.attention{border-color:#80612f;background:#211c12}

@@ -575,6 +575,10 @@ function App() {
   const activeAgent = [...(run?.executions ?? [])]
     .reverse()
     .find((execution) => execution.status === "RUNNING")?.agent;
+  const workflowFailed = run?.status === "FAILED";
+  const workflowFailure = [...(run?.audit ?? [])]
+    .reverse()
+    .find((entry) => entry.title === "Workflow failed");
   const timeline = useMemo(() => (run?.audit ?? []).slice(-10), [run?.audit]);
   const before = run?.telemetry.reduce<TelemetrySample | undefined>(
     (lowest, sample) =>
@@ -701,6 +705,11 @@ function App() {
       label: "Investigator completed",
       visible: investigatorComplete,
       tone: "complete",
+    },
+    {
+      label: "Investigation failed safely",
+      visible: workflowFailed,
+      tone: "failed",
     },
     {
       label: "Conflicting evidence",
@@ -965,6 +974,8 @@ function App() {
                 <p className="incidentSummary">
                   {isAwaitingApproval
                     ? `${pendingAction?.label ?? "The proposed action"} requires an authorized human decision before any mutation.`
+                    : workflowFailed
+                      ? "Managed investigation failed closed before planning or action. No digital-twin mutation occurred; start a new run to retry."
                     : safeAbstention
                       ? "Independent process signals do not confirm equipment degradation. Production remains unchanged while a human inspects the primary sensor."
                     : isEscalated
@@ -992,6 +1003,21 @@ function App() {
                       </div>
                     </div>
                   )}
+                {workflowFailed && (
+                  <div className="failureCallout">
+                    <Warning size={20} weight="fill" />
+                    <div>
+                      <strong>MANAGED INVESTIGATION UNAVAILABLE</strong>
+                      <span>
+                        The workflow stopped safely before policy authorization or tool execution.
+                        Use Run demo scenario to start a fresh run.
+                      </span>
+                      {workflowFailure?.detail ? (
+                        <small title={workflowFailure.detail}>Runtime failure recorded in the audit trail.</small>
+                      ) : null}
+                    </div>
+                  </div>
+                )}
                 {safeAbstention && (
                   <div className="abstentionCallout">
                     <ShieldCheck size={20} weight="fill" />
@@ -1252,11 +1278,13 @@ function App() {
                   )}
                 </div>
               ) : (
-                <div className={`compactStandby ${safeAbstention ? "abstained" : ""}`}>
-                  <span>{safeAbstention ? "Not invoked" : "Waiting for investigation"}</span>
+                <div className={`compactStandby ${safeAbstention ? "abstained" : workflowFailed ? "failed" : ""}`}>
+                  <span>{safeAbstention ? "Not invoked" : workflowFailed ? "Not invoked — investigation failed" : "Waiting for investigation"}</span>
                   <small>
                     {safeAbstention
                       ? "Conflicting evidence did not justify a production intervention."
+                      : workflowFailed
+                        ? "No recovery option was selected and no action reached policy."
                       : "Eligible options appear only after evidence is collected."}
                   </small>
                 </div>
@@ -1321,11 +1349,13 @@ function App() {
                   <small className="boundaryNote">Gemini cannot approve its own recommendation.</small>
                 </div>
               ) : (
-                <div className={`compactStandby ${safeAbstention ? "abstained" : ""}`}>
-                  <span>{safeAbstention ? "Authorization not requested" : "No recommendation to authorize"}</span>
+                <div className={`compactStandby ${safeAbstention ? "abstained" : workflowFailed ? "failed" : ""}`}>
+                  <span>{safeAbstention ? "Authorization not requested" : workflowFailed ? "Authorization not reached" : "No recommendation to authorize"}</span>
                   <small>
                     {safeAbstention
                       ? "No Planner recommendation was created, so policy correctly remained closed."
+                      : workflowFailed
+                        ? "The fail-closed investigation produced no recommendation to authorize."
                       : "Policy runs only after a validated Planner selection."}
                   </small>
                 </div>
@@ -1374,11 +1404,13 @@ function App() {
                   )}
                 </div>
               ) : (
-                <div className={`compactStandby ${safeAbstention ? "abstained" : ""}`}>
-                  <span>{safeAbstention ? "Production unchanged" : "No action executed"}</span>
+                <div className={`compactStandby ${safeAbstention ? "abstained" : workflowFailed ? "failed" : ""}`}>
+                  <span>{safeAbstention ? "Production unchanged" : workflowFailed ? "No action reached execution" : "No action executed"}</span>
                   <small>
                     {safeAbstention
                       ? "Governed tools remained locked because current evidence was contradictory."
+                      : workflowFailed
+                        ? "Tools remained locked after the managed investigation failure."
                       : "Tools remain locked until deterministic authorization."}
                   </small>
                 </div>
@@ -1407,6 +1439,8 @@ function App() {
                 const status =
                   activeAgent === agent.id
                     ? "WORKING"
+                    : execution?.status === "FAILED"
+                      ? "FAILED"
                     : execution?.status === "COMPLETED"
                       ? "COMPLETE"
                       : safeAbstention &&
@@ -1419,10 +1453,14 @@ function App() {
                 const conciseSummary = agent.id === "incident_coordinator"
                   ? execution?.status === "COMPLETED"
                     ? "Delegated the next bounded specialist from persisted incident state."
+                    : execution?.status === "FAILED"
+                      ? "Managed delegation failed closed; no recovery action was authorized."
                     : agent.role
                   : agent.id === "process_investigator"
                     ? execution?.status === "COMPLETED"
                       ? `Supported ${incident?.hypotheses[0]?.cause ?? "a process hypothesis"} from ${incident?.evidence.length ?? 0} current evidence signals and verified history.`
+                      : execution?.status === "FAILED"
+                        ? "Managed investigation failed closed before diagnosis or recovery planning."
                       : agent.role
                     : agent.id === "recovery_planner"
                       ? currentPlannerDecision && selectedOption
